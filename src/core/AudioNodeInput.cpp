@@ -68,7 +68,9 @@ void AudioNodeInput::disconnectAll(ContextGraphLock & g, std::shared_ptr<AudioNo
         return;
     }
 
-    for (auto i : fromInput->m_connectedOutputs) {
+    // junctionDisconnectOutput erases from m_connectedOutputs, so walk a copy.
+    const std::vector<std::weak_ptr<AudioNodeOutput>> connected = fromInput->m_connectedOutputs;
+    for (auto i : connected) {
         auto o = i.lock();
         if (o) {
             fromInput->junctionDisconnectOutput(o);
