@@ -44,6 +44,11 @@ double DistanceEffect::linearGain(double distance)
 {
     // We want a gain that decreases linearly from m_refDistance to
     // m_maxDistance. The gain is 1 at m_refDistance.
+    // When the reference and maximum distances coincide the spec defines the
+    // gain as 1 - rolloffFactor rather than 0/0.
+    if (m_maxDistance == m_refDistance)
+        return 1.0 - m_rolloffFactor;
+
     return (1.0 - m_rolloffFactor * (distance - m_refDistance) / (m_maxDistance - m_refDistance));
 }
 
