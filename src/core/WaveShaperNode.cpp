@@ -24,7 +24,9 @@ struct OverSamplingArrays
     std::shared_ptr<DownSampler> m_downSampler2;
 };
 
-static void* createOversamplingArrays()
+typedef std::vector<std::unique_ptr<OverSamplingArrays>> OverSamplingArraysPerChannel;
+
+static OverSamplingArrays * createOversamplingArrays()
 {
     struct OverSamplingArrays * osa = new struct OverSamplingArrays;
     int renderQuantumSize = 128;  // from https://www.w3.org/TR/webaudio/#render-quantum-size
@@ -34,7 +36,7 @@ static void* createOversamplingArrays()
     osa->m_downSampler = std::make_shared<DownSampler>(renderQuantumSize * 2);
     osa->m_upSampler2 = std::make_shared<UpSampler>(renderQuantumSize * 2);
     osa->m_downSampler2 = std::make_shared<DownSampler>(renderQuantumSize * 4);
-    return (void *) osa;
+    return osa;
 }
 
 AudioNodeDescriptor * WaveShaperNode::desc()
@@ -59,7 +61,7 @@ WaveShaperNode::WaveShaperNode(AudioContext & ac, AudioNodeDescriptor const & de
 
 WaveShaperNode::~WaveShaperNode()
 {
-    delete (OverSamplingArrays*) m_oversamplingArrays;
+    delete (OverSamplingArraysPerChannel *) m_oversamplingArrays;
 }
 
 void WaveShaperNode::setCurve(std::vector<float> & curve)
@@ -104,7 +106,7 @@ void WaveShaperNode::processCurve(const float* source, float* destination, int f
 // https://github.com/WebKit/WebKit/blob/main/Source/WebCore/Modules/webaudio/WaveShaperDSPKernel.cpp
 void WaveShaperNode::processCurve2x(const float * source, float * destination, int framesToProcess)
 {
-    OverSamplingArrays * osa = (OverSamplingArrays *) m_oversamplingArrays;
+    OverSamplingArrays * osa = (OverSamplingArrays *) m_activeOversamplingArrays;
     
     auto hold_buffer_pointer = osa->m_tempBuffer;
     auto hold_sampler = osa->m_upSampler;
@@ -120,7 +122,7 @@ void WaveShaperNode::processCurve2x(const float * source, float * destination, i
 
 void WaveShaperNode::processCurve4x(const float * source, float * destination, int framesToProcess)
 {
-    OverSamplingArrays * osa = (OverSamplingArrays *) m_oversamplingArrays;
+    OverSamplingArrays * osa = (OverSamplingArrays *) m_activeOversamplingArrays;
 
     auto hold_buffer_pointer = osa->m_tempBuffer;
     auto hold_buffer_pointer2 = osa->m_tempBuffer2;
@@ -172,14 +174,25 @@ void WaveShaperNode::process(ContextRenderLock & r, int bufferSize)
         output(0)->setNumberOfChannels(r, srcChannelCount);
         destinationBus = output(0)->bus(r);
     }
-    if (m_oversample != OverSampleType::NONE && !m_oversamplingArrays)
-         m_oversamplingArrays = createOversamplingArrays();
+    if (m_oversample != OverSampleType::NONE)
+    {
+        // The up/down-samplers carry filter history from block to block, so every
+        // channel needs its own set; sharing one set mixes the channels together.
+        if (!m_oversamplingArrays)
+            m_oversamplingArrays = new OverSamplingArraysPerChannel();
+        OverSamplingArraysPerChannel * perChannel = (OverSamplingArraysPerChannel *) m_oversamplingArrays;
+        while (static_cast<int>(perChannel->size()) < srcChannelCount)
+            perChannel->emplace_back(createOversamplingArrays());
+    }
 
     for (int i = 0; i < srcChannelCount; ++i)
     {
         const float * source = sourceBus->channel(i)->data();
         float * destination = destinationBus->channel(i)->mutableData();
         int framesToProcess = bufferSize;
+
+        if (m_oversamplingArrays && i < static_cast<int>(((OverSamplingArraysPerChannel *) m_oversamplingArrays)->size()))
+            m_activeOversamplingArrays = (*(OverSamplingArraysPerChannel *) m_oversamplingArrays)[i].get();
 
         // With no curve the node passes its input through unmodified; there is
         // nothing to oversample.

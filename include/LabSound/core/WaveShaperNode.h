@@ -50,7 +50,10 @@ protected:
     std::atomic<int> _newCurveReady{0};
 
     // Oversampling.
+    // One set of resamplers per channel (the resamplers keep per-stream history),
+    // and the set belonging to the channel currently being processed.
     void * m_oversamplingArrays = nullptr;
+    void * m_activeOversamplingArrays = nullptr;
     std::atomic<OverSampleType> m_oversample{OverSampleType::NONE};
 
     // Use up-sampling, process at the higher sample-rate, then down-sample.
