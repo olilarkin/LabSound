@@ -283,8 +283,6 @@ void ConvolverNode::process(ContextRenderLock & r, int bufferSize)
         lab::sp_conv * conv = _kernels[kernel].conv;
         float* destP = outputBus->channel(i)->mutableData();
         if (destP) {
-            destP += _self->_scheduler._renderOffset;
-
             // Start rendering at the correct offset.
             destP += quantumFrameOffset;
             AudioBus * input_bus = input(0)->bus(r);
