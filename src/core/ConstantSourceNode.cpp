@@ -90,7 +90,8 @@ void ConstantSourceNode::process_internal(ContextRenderLock & r, int bufferSize,
 
     for (int c = 0; c < outputBus->numberOfChannels(); c++)
     {
-        float * destination = outputBus->channel(c)->mutableData() + offset;
+        // offsets[] and the output are both indexed by frame within the quantum
+        float * destination = outputBus->channel(c)->mutableData();
         const double sample_rate = (double) r.context()->sampleRate();
 
         for (int i = offset; i < offset + nonSilentFramesToProcess; ++i)
