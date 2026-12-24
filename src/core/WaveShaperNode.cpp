@@ -82,19 +82,24 @@ void WaveShaperNode::processCurve(const float* source, float* destination, int f
         return;
     }
 
-    // Apply waveshaping curve.
+    // Apply waveshaping curve:
+    //   v = (N - 1) / 2 * (x + 1), k = floor(v), f = v - k
+    //   y = c[0] if v < 0, c[N-1] if v >= N - 1, else (1 - f) * c[k] + f * c[k+1]
+    const float lastIndex = static_cast<float>(curveLength - 1);
     for (int i = 0; i < framesToProcess; ++i)
     {
-        const float input = source[i];
+        const float v = 0.5f * lastIndex * (source[i] + 1.f);
 
-        // Calculate an index based on input -1 -> +1 with 0 being at the center of the curve data.
-        int index = static_cast<int>( (curveLength * (input + 1)) / 2 );
-
-        // Clip index to the input range of the curve.
-        // This takes care of input outside of nominal range -1 -> +1
-        index = std::max(index, 0);
-        index = std::min(index, curveLength - 1);
-        destination[i] = curveData[index];
+        if (!(v > 0.f))  // also catches NaN
+            destination[i] = curveData[0];
+        else if (v >= lastIndex)
+            destination[i] = curveData[curveLength - 1];
+        else
+        {
+            const int k = static_cast<int>(v);
+            const float f = v - static_cast<float>(k);
+            destination[i] = (1.f - f) * curveData[k] + f * curveData[k + 1];
+        }
     }
 }
 // https://github.com/WebKit/WebKit/blob/main/Source/WebCore/Modules/webaudio/WaveShaperDSPKernel.cpp
