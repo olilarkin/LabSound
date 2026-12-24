@@ -72,11 +72,19 @@ double DistanceEffect::linearGain(double distance)
 
 double DistanceEffect::inverseGain(double distance)
 {
+    // A zero reference distance gives zero gain, independent of distance and rolloff.
+    if (m_refDistance == 0.0)
+        return 0.0;
+
     return m_refDistance / (m_refDistance + m_rolloffFactor * (distance - m_refDistance));
 }
 
 double DistanceEffect::exponentialGain(double distance)
 {
+    // A zero reference distance gives zero gain, independent of distance and rolloff.
+    if (m_refDistance == 0.0)
+        return 0.0;
+
     return pow(distance / m_refDistance, -m_rolloffFactor);
 }
 
