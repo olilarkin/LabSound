@@ -22,6 +22,9 @@ double ConeEffect::gain(FloatPoint3D sourcePosition, FloatPoint3D sourceOrientat
 
     // Normalized source-listener vector
     FloatPoint3D sourceToListener = listenerPosition - sourcePosition;
+    if (is_zero(sourceToListener))
+        return 1.0;  // source and listener coincide - the angle is undefined, don't attenuate
+
     sourceToListener = normalize(sourceToListener);
 
     FloatPoint3D normalizedSourceOrientation = sourceOrientation;
