@@ -9,6 +9,7 @@
 #include "internal/Assertions.h"
 #include <algorithm>
 #include <memory>
+#include <stdexcept>
 #include <vector>
 #include "internal/UpSampler.h" //ouch..how to hide internal from calling application?
 #include "internal/DownSampler.h"
@@ -66,6 +67,11 @@ WaveShaperNode::~WaveShaperNode()
 
 void WaveShaperNode::setCurve(std::vector<float> & curve)
 {
+    // An empty curve clears the curve (the spec's null); anything else needs at
+    // least two points to interpolate between.
+    if (curve.size() == 1)
+        throw std::invalid_argument("WaveShaperNode curve must have at least 2 points");
+
     std::lock_guard<std::mutex> lock(_curveMutex);
     m_newCurve = curve;
     _newCurveReady = 1;
