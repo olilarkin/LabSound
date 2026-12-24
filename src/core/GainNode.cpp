@@ -86,7 +86,7 @@ void GainNode::process(ContextRenderLock &r, int bufferSize)
                 memset(gainValues_base, 0, sizeof(float) * _self->_scheduler._renderOffset);
             int bzero_start = _self->_scheduler._renderOffset + _self->_scheduler._renderLength;
             if (bzero_start < bufferSize)
-                memset(gainValues_base + bzero_start, 0, sizeof(float) * bufferSize - bzero_start);
+                memset(gainValues_base + bzero_start, 0, sizeof(float) * (bufferSize - bzero_start));
             outputBus->copyWithSampleAccurateGainValuesFrom(*inputBus, m_sampleAccurateGainValues.data(), bufferSize);
         }
     }
