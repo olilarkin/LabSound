@@ -74,8 +74,7 @@ void WaveShaperNode::processCurve(const float* source, float* destination, int f
     float const* curveData = m_curve.data();
     int curveLength = static_cast<int>(m_curve.size());
 
-    ASSERT(curveData);
-
+    // No curve: pass the input through unmodified.
     if (!curveData || !curveLength)
     {
         memcpy(destination, source, sizeof(float) * framesToProcess);
@@ -153,7 +152,7 @@ void WaveShaperNode::process(ContextRenderLock & r, int bufferSize)
     }
 
     AudioBus* destinationBus = output(0)->bus(r);
-    if (!isInitialized() || !m_curve.size())
+    if (!isInitialized())
     {
         destinationBus->zero();
         return;
@@ -181,7 +180,10 @@ void WaveShaperNode::process(ContextRenderLock & r, int bufferSize)
         const float * source = sourceBus->channel(i)->data();
         float * destination = destinationBus->channel(i)->mutableData();
         int framesToProcess = bufferSize;
-        switch (m_oversample)
+
+        // With no curve the node passes its input through unmodified; there is
+        // nothing to oversample.
+        switch (m_curve.empty() ? OverSampleType::NONE : m_oversample.load())
         {
             case OverSampleType::NONE:
                 processCurve(source, destination, framesToProcess);
