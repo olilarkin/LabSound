@@ -219,7 +219,7 @@ namespace lab {
         int32_t grainStart = static_cast<uint32_t>(grainOffset * r);
         int32_t grainEnd = grainStart + static_cast<uint32_t>(grainDuration * r);
         if (grainEnd > bus->length())
-            grainEnd = bus->length() - grainStart;
+            grainEnd = bus->length();
         if (grainStart < grainEnd)
         {
             _internals->incoming.enqueue({when,
@@ -295,7 +295,7 @@ namespace lab {
             int32_t grainStart = static_cast<uint32_t>(grainOffset * r);
             int32_t grainEnd = grainStart + static_cast<uint32_t>(grainDuration * r);
             if (grainEnd > bus->length())
-                grainEnd = bus->length() - grainStart;
+                grainEnd = bus->length();
             if (grainStart < grainEnd)
             {
                 _internals->incoming.enqueue({when,
