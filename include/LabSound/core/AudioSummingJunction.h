@@ -43,17 +43,37 @@ public:
 
     // Rendering code accesses its version of the current connections here.
     int numberOfRenderingConnections(ContextRenderLock &) const;
+    // i indexes the live rendering connections, i.e. the same set that
+    // numberOfRenderingConnections counts. An output whose node has been destroyed
+    // stays in m_renderingOutputs as an expired entry until the next rendering
+    // state update, and must not shift or hide the live ones.
     std::shared_ptr<AudioNodeOutput> renderingOutput(ContextRenderLock &, int i)
     {
-        return i < m_renderingOutputs.size() ? m_renderingOutputs[i].lock() : nullptr;
+        return liveRenderingOutput(i);
     }
 
     const std::shared_ptr<AudioNodeOutput> renderingOutput(ContextRenderLock &, int i) const
     {
-        return i < m_renderingOutputs.size() ? m_renderingOutputs[i].lock() : nullptr;
+        return liveRenderingOutput(i);
     }
 
     bool isConnected() const { return numberOfConnections() > 0; }
+
+private:
+    std::shared_ptr<AudioNodeOutput> liveRenderingOutput(int i) const
+    {
+        if (i < 0)
+            return nullptr;
+        for (auto & o : m_renderingOutputs)
+        {
+            std::shared_ptr<AudioNodeOutput> output = o.lock();
+            if (output && i-- == 0)
+                return output;
+        }
+        return nullptr;
+    }
+
+public:
 
     void junctionConnectOutput(std::shared_ptr<AudioNodeOutput>);
     void junctionDisconnectOutput(std::shared_ptr<AudioNodeOutput>);
