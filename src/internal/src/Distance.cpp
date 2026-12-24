@@ -19,6 +19,18 @@ DistanceEffect::DistanceEffect()
 
 double DistanceEffect::gain(double distance)
 {
+    if (m_model == ModelLinear)
+    {
+        // The linear model works on d'ref = min(ref, max) and d'max = max(ref, max),
+        // with the distance clamped to [d'ref, d'max].
+        const double dRef = min(m_refDistance, m_maxDistance);
+        const double dMax = max(m_refDistance, m_maxDistance);
+        distance = min(distance, dMax);
+        if (m_isClamped)
+            distance = max(distance, dRef);
+        return linearGain(distance);
+    }
+
     // don't go beyond maximum distance
     distance = min(distance, m_maxDistance);
 
@@ -42,17 +54,20 @@ double DistanceEffect::gain(double distance)
 
 double DistanceEffect::linearGain(double distance)
 {
-    // We want a gain that decreases linearly from m_refDistance to
-    // m_maxDistance. The gain is 1 at m_refDistance.
+    // We want a gain that decreases linearly from d'ref to d'max.
+    // The gain is 1 at d'ref.
     // When the reference and maximum distances coincide the spec defines the
     // gain as 1 - rolloffFactor rather than 0/0.
     // The nominal range of rolloffFactor for the linear model is [0, 1].
     const double rolloff = max(0.0, min(1.0, m_rolloffFactor));
 
-    if (m_maxDistance == m_refDistance)
+    const double dRef = min(m_refDistance, m_maxDistance);
+    const double dMax = max(m_refDistance, m_maxDistance);
+
+    if (dMax == dRef)
         return 1.0 - rolloff;
 
-    return (1.0 - rolloff * (distance - m_refDistance) / (m_maxDistance - m_refDistance));
+    return (1.0 - rolloff * (distance - dRef) / (dMax - dRef));
 }
 
 double DistanceEffect::inverseGain(double distance)
