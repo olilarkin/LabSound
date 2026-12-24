@@ -163,7 +163,25 @@ void WaveShaperNode::process(ContextRenderLock & r, int bufferSize)
     AudioBus* sourceBus = input(0)->bus(r);
     if (!input(0)->isConnected())
     {
-        destinationBus->zero();
+        // No input is equivalent to a zero input. A curve that maps zero to a
+        // non-zero value therefore produces DC even with nothing connected.
+        float zeroInput = 0.f;
+        float shaped = 0.f;
+        if (!m_curve.empty())
+            processCurve(&zeroInput, &shaped, 1);
+
+        if (shaped == 0.f)
+        {
+            destinationBus->zero();
+            return;
+        }
+
+        for (int i = 0; i < destinationBus->numberOfChannels(); ++i)
+        {
+            float * destination = destinationBus->channel(i)->mutableData();
+            std::fill(destination, destination + bufferSize, shaped);
+        }
+        destinationBus->clearSilentFlag();
         return;
     }
 
