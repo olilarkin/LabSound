@@ -362,15 +362,21 @@ void PannerNode::getAzimuthElevation(ContextRenderLock & r, double * outAzimuth,
         positionY()->value(),
         positionZ()->value()};
 
-    sourceListener = normalize(sourceListener - listenerPosition);
+    sourceListener = sourceListener - listenerPosition;
 
+    // The test has to come before normalising: normalising a zero vector yields
+    // NaNs, which is_zero() does not recognise.
     if (is_zero(sourceListener))
     {
         // degenerate case if source and listener are at the same point
-        *outAzimuth = 0.0;
-        *outElevation = 0.0;
+        if (outAzimuth)
+            *outAzimuth = 0.0;
+        if (outElevation)
+            *outElevation = 0.0;
         return;
     }
+
+    sourceListener = normalize(sourceListener);
 
     // Align axes
     /// @fixme these values should be per sample, not per quantum
