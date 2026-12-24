@@ -73,7 +73,7 @@ void AnalyserNode::shared_construction(int fftSize)
     _detail->_maxDecibels->setFloat(-30.f);
     _detail->_maxDecibels->setValueChanged(
         [this]() {
-            _detail->m_analyser->setMaxDecibels(_detail->_minDecibels->valueFloat());
+            _detail->m_analyser->setMaxDecibels(_detail->_maxDecibels->valueFloat());
         });
 
     _detail->_smoothingTimeConstant->setFloat(0.8f);
