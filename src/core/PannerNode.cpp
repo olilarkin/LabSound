@@ -38,7 +38,7 @@ static void fixNANs(T & x)
 static char const * const s_distance_models[lab::DistanceEffect::ModelType::_Count + 1] = {
     "Linear", "Inverse", "Exponential", nullptr};
 static char const * const s_panning_models[lab::PanningModel::_PanningModeCount + 1] = {
-    "Linear", "Inverse", "Exponential", nullptr};
+    "None", "EqualPower", "HRTF", nullptr};
 
 static AudioParamDescriptor s_pDesc[] = {
     {"orientationX", "OR X", 1.f,    -1.f,    1.f},
