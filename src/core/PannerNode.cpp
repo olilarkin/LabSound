@@ -99,6 +99,17 @@ PannerNode::PannerNode(AudioContext & ac)
     m_distanceEffect.reset(new DistanceEffect());
     m_coneEffect.reset(new ConeEffect());
 
+    // The settings must start out holding the values the effects actually use.
+    // AudioSetting ignores a set to the value it already holds, so a setting left
+    // at zero would silently swallow e.g. setRolloffFactor(0) or
+    // setDistanceModel(LINEAR_DISTANCE) on a new node.
+    m_distanceModel->setUint32(static_cast<uint32_t>(m_distanceEffect->model()), false);
+    m_refDistance->setFloat(static_cast<float>(m_distanceEffect->refDistance()), false);
+    m_maxDistance->setFloat(static_cast<float>(m_distanceEffect->maxDistance()), false);
+    m_rolloffFactor->setFloat(static_cast<float>(m_distanceEffect->rolloffFactor()), false);
+    m_coneInnerAngle->setFloat(static_cast<float>(m_coneEffect->innerAngle()), false);
+    m_coneOuterAngle->setFloat(static_cast<float>(m_coneEffect->outerAngle()), false);
+
     m_distanceModel->setValueChanged(
         [this]() {
             DistanceEffect::ModelType model(static_cast<DistanceEffect::ModelType>(m_distanceModel->valueUint32()));
