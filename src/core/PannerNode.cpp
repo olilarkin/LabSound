@@ -391,7 +391,21 @@ void PannerNode::getAzimuthElevation(ContextRenderLock & r, double * outAzimuth,
         listener->upY()->value(),
         listener->upZ()->value()};
 
-    FloatPoint3D listenerRight = normalize(cross(listenerFront, listenerUp));
+    FloatPoint3D listenerRight = cross(listenerFront, listenerUp);
+
+    // listenerFront is NaN when the forward vector is zero, hence the negated test.
+    if (!(magnitude(listenerRight) > 0.f))
+    {
+        // degenerate case: forward and up are linearly dependent (or zero), so
+        // "right" cannot be determined
+        if (outAzimuth)
+            *outAzimuth = 0.0;
+        if (outElevation)
+            *outElevation = 0.0;
+        return;
+    }
+
+    listenerRight = normalize(listenerRight);
     FloatPoint3D up = cross(listenerRight, listenerFront);
 
     float upProjection = dot(sourceListener, up);
