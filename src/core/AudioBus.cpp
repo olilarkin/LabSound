@@ -9,6 +9,7 @@
 #include "libsamplerate/include/samplerate.h"
 
 #include <algorithm>
+#include <cmath>
 #include <assert.h>
 #include <math.h>
 
@@ -602,6 +603,11 @@ void AudioBus::copyWithGainFrom(const AudioBus & sourceBus, float * lastMixGain,
     // First time, snap directly to totalDesiredGain.
     float gain = static_cast<float>(m_isFirstTime ? totalDesiredGain : *lastMixGain);
     m_isFirstTime = false;
+
+    // A non-finite gain would never converge (NaN - x is NaN) and would be saved
+    // back to lastMixGain, poisoning every later call. Restart from the target.
+    if (!std::isfinite(gain))
+        gain = totalDesiredGain;
 
     const float DezipperRate = 0.005f;
     int framesToProcess = length();
