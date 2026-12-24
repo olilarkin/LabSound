@@ -46,10 +46,13 @@ double DistanceEffect::linearGain(double distance)
     // m_maxDistance. The gain is 1 at m_refDistance.
     // When the reference and maximum distances coincide the spec defines the
     // gain as 1 - rolloffFactor rather than 0/0.
-    if (m_maxDistance == m_refDistance)
-        return 1.0 - m_rolloffFactor;
+    // The nominal range of rolloffFactor for the linear model is [0, 1].
+    const double rolloff = max(0.0, min(1.0, m_rolloffFactor));
 
-    return (1.0 - m_rolloffFactor * (distance - m_refDistance) / (m_maxDistance - m_refDistance));
+    if (m_maxDistance == m_refDistance)
+        return 1.0 - rolloff;
+
+    return (1.0 - rolloff * (distance - m_refDistance) / (m_maxDistance - m_refDistance));
 }
 
 double DistanceEffect::inverseGain(double distance)
