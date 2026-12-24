@@ -41,7 +41,7 @@ static char const * const s_panning_models[lab::PanningModel::_PanningModeCount 
     "Linear", "Inverse", "Exponential", nullptr};
 
 static AudioParamDescriptor s_pDesc[] = {
-    {"orientationX", "OR X", 0.f,    -1.f,    1.f},
+    {"orientationX", "OR X", 1.f,    -1.f,    1.f},
     {"orientationY", "OR Y", 0.f,    -1.f,    1.f},
     {"orientationZ", "OR Z", 0.f,    -1.f,    1.f},
     {"velocityX",    "VELX", 0.f, -1000.f, 1000.f},
