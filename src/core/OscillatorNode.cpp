@@ -154,12 +154,13 @@ void OscillatorNode::process_oscillator(ContextRenderLock & r, int bufferSize, i
     {
         // Get the sample-accurate detune values.
         float* detuneValues = m_detuneValues.data();
-        float* offset_detunes = detuneValues + +quantumFrameOffset;
-        m_detune->calculateSampleAccurateValues(r, offset_detunes, nonSilentFramesToProcess);
+        // nonSilentFramesToProcess already includes the frame offset, and the timeline
+        // values start at the quantum start, so fill from the base of the buffer.
+        m_detune->calculateSampleAccurateValues(r, detuneValues, nonSilentFramesToProcess);
         
         // Convert from cents to rate scalar and perform detuning
         float k = 1.f / 1200.f;
-        VectorMath::vsmul(offset_detunes, 1, &k, offset_detunes, 1, nonSilentFramesToProcess);
+        VectorMath::vsmul(detuneValues, 1, &k, detuneValues, 1, nonSilentFramesToProcess);
         for (int i = quantumFrameOffset; i < nonSilentFramesToProcess; ++i)
         {
             phaseIncrements[i] *= powf(2, detuneValues[i]);  // FIXME: converting to expf() will be faster.
@@ -188,7 +189,7 @@ void OscillatorNode::process_oscillator(ContextRenderLock & r, int bufferSize, i
     float* amplitudes = m_amplitudeValues.data();
     if (m_amplitude->hasSampleAccurateValues())
     {
-        m_amplitude->calculateSampleAccurateValues(r, amplitudes + quantumFrameOffset, nonSilentFramesToProcess);
+        m_amplitude->calculateSampleAccurateValues(r, amplitudes, nonSilentFramesToProcess);
     }
     else
     {
@@ -202,7 +203,7 @@ void OscillatorNode::process_oscillator(ContextRenderLock & r, int bufferSize, i
     float* bias = m_biasValues.data();
     if (m_bias->hasSampleAccurateValues())
     {
-        m_bias->calculateSampleAccurateValues(r, bias + quantumFrameOffset, nonSilentFramesToProcess);
+        m_bias->calculateSampleAccurateValues(r, bias, nonSilentFramesToProcess);
     }
     else
     {
