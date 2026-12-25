@@ -2,6 +2,7 @@
 // Copyright (C) 2010, Google Inc. All rights reserved.
 // Copyright (C) 2015+, The LabSound Authors. All rights reserved.
 
+#include <stdexcept>
 #include "LabSound/core/DelayNode.h"
 #include "LabSound/core/AudioBasicProcessorNode.h"
 #include "LabSound/core/AudioProcessor.h"
@@ -27,8 +28,10 @@ AudioNodeDescriptor * DelayNode::desc()
 DelayNode::DelayNode(AudioContext& ac, double maxDelayTime)
     : AudioBasicProcessorNode(ac, *desc())
 {
-    if (maxDelayTime < 0)
-        maxDelayTime = 0;  // delay node can't predict the future
+    // NotSupportedError in the specification: maxDelayTime must be greater than
+    // zero and less than three minutes.
+    if (!(maxDelayTime > 0 && maxDelayTime < 180))
+        throw std::out_of_range("DelayNode: maxDelayTime must be greater than 0 and less than 180 seconds");
 
     m_processor = std::make_unique<DelayProcessor>(ac.sampleRate(), 
         maxDelayTime, param("delayTime"));
