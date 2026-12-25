@@ -523,12 +523,19 @@ bool AudioContext::isConnected(std::shared_ptr<AudioNode> destination, std::shar
     if (!destination || !source)
         return false;
 
-    AudioNode* n = source.get();
+    // source is connected to destination when one of its outputs feeds one of
+    // destination's inputs.
     for (int i = 0; i < destination->numberOfInputs(); ++i)
     {
-        auto c = destination->input(i);
-        if (c->destinationNode() == n)
-            return true;
+        auto in = destination->input(i);
+        if (!in)
+            continue;
+        for (int o = 0; o < source->numberOfOutputs(); ++o)
+        {
+            auto out = source->output(o);
+            if (out && in->isConnected(out))
+                return true;
+        }
     }
 
     return false;
