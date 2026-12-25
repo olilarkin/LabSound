@@ -153,7 +153,10 @@ float AudioParamTimeline::valueForContextTime(
     double startTime = context->currentTime();
     double endTime = startTime + 1.1 / sampleRate;  // time just beyond one sample-frame
     double controlRate = sampleRate / AudioNode::ProcessingSizeInFrames;  // one parameter change per render quantum
-    float value = valuesForTimeRange(startTime, endTime, defaultValue, &value, 1, sampleRate, controlRate);
+    // The lock is already held here; std::mutex is not recursive, so go straight
+    // to the unlocked implementation rather than through valuesForTimeRange().
+    float value = defaultValue;
+    value = valuesForTimeRangeImpl(startTime, endTime, defaultValue, &value, 1, sampleRate, controlRate);
 
     hasValue = true;
     return value;
@@ -168,8 +171,19 @@ float AudioParamTimeline::valuesForTimeRange(
     double sampleRate,
     double controlRate)
 {
-    float value = valuesForTimeRangeImpl(startTime, endTime, defaultValue, values, numberOfValues, sampleRate, controlRate);
-    return value;
+    if (!values)
+        return defaultValue;
+
+    // Hold the current value for this quantum if the control thread is editing the events.
+    std::unique_lock<std::mutex> lock(m_eventsMutex, std::try_to_lock);
+    if (!lock.owns_lock())
+    {
+        for (size_t i = 0; i < numberOfValues; ++i)
+            values[i] = defaultValue;
+        return defaultValue;
+    }
+
+    return valuesForTimeRangeImpl(startTime, endTime, defaultValue, values, numberOfValues, sampleRate, controlRate);
 }
 
 float AudioParamTimeline::valuesForTimeRangeImpl(
@@ -184,9 +198,9 @@ float AudioParamTimeline::valuesForTimeRangeImpl(
     if (!values)
         return defaultValue;
 
+    // The caller holds m_eventsMutex.
     // Return default value if there are no events matching the desired time range.
-    std::unique_lock<std::mutex> lock(m_eventsMutex, std::try_to_lock);
-    if (!lock.owns_lock() || !m_events.size() || endTime <= m_events[0].time())
+    if (!m_events.size() || endTime <= m_events[0].time())
     {
         for (unsigned i = 0; i < numberOfValues; ++i)
             values[i] = defaultValue;
