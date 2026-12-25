@@ -154,7 +154,16 @@ public:
     }
 
     virtual void reset() override {}
-    virtual double tailTime(ContextRenderLock & r) const override { return 0.25f; } // fixed 250ms
+    // From the filter's poles, which is what decides how long it rings: a fixed
+    // 250 ms was far too short for a resonant filter and too long for most.
+    // (At most 30 seconds.)
+    virtual double tailTime(ContextRenderLock & r) const override
+    {
+        const double sampleRate = r.context() ? r.context()->sampleRate() : 44100.0;
+        if (m_filters.empty() || !(sampleRate > 0))
+            return 0;
+        return m_filters[0]->tailFrames(30.0 * sampleRate) / sampleRate;
+    }
     virtual double latencyTime(ContextRenderLock & r) const override { return 0; }
 
     // To prevent audio glitches when parameters are changed,
