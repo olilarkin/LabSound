@@ -51,21 +51,26 @@ void AudioDSPKernelProcessor::process(ContextRenderLock & r, const AudioBus * so
     size_t dst_channels = destination->numberOfChannels();
     size_t kernel_count = std::min(src_channels, dst_channels);
 
-    if (m_kernels.size() != dst_channels)
+    // One kernel per channel. Kernels hold the processing state (a delay line, a
+    // filter's history), so existing ones are kept when the channel count changes:
+    // rebuilding them all discarded that state, and where the count alternated,
+    // as it does around a feedback loop, the state never survived a quantum.
+    while (m_kernels.size() < dst_channels)
+        m_kernels.push_back(std::unique_ptr<AudioDSPKernel>(createKernel()));
+
+    for (size_t i = 0; i < dst_channels; ++i)
     {
-        m_kernels.clear();
-        for (int i = 0; i < dst_channels; ++i)
-            m_kernels.push_back(std::unique_ptr<AudioDSPKernel>(createKernel()));
+        if (i < kernel_count)
+        {
+            m_kernels[i]->process(r, source->channel(static_cast<int>(i))->data(),
+                                  destination->channel(static_cast<int>(i))->mutableData(), framesToProcess);
+        }
+        else
+        {
+            // no source for this channel
+            destination->channel(static_cast<int>(i))->zero();
+        }
     }
-
-    bool channelCountMatches = source->numberOfChannels() == destination->numberOfChannels() && source->numberOfChannels() == m_kernels.size();
-    ASSERT(channelCountMatches);
-    if (!channelCountMatches)
-        return;
-
-    for (unsigned i = 0; i < m_kernels.size(); ++i)
-        m_kernels[i]->process(r, source->channel(i)->data(),
-                              destination->channel(i)->mutableData(), framesToProcess);
 }
 
 // Resets filter state
