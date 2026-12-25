@@ -64,6 +64,7 @@ public:
     AudioParam & setTargetAtTime(float target, double time, double timeConstant) { m_timeline.setTargetAtTime(target, time, timeConstant); return *this; }
     AudioParam & setValueCurveAtTime(std::vector<float> curve, double time, double duration) { m_timeline.setValueCurveAtTime(curve, time, duration); return *this; }
     AudioParam & cancelScheduledValues(double startTime) { m_timeline.cancelScheduledValues(startTime); return *this; }
+    AudioParam & cancelAndHoldAtTime(double cancelTime) { m_timeline.cancelAndHoldAtTime(cancelTime); return *this; }
 
     bool hasSampleAccurateValues() { return m_timeline.hasValues() || numberOfConnections(); }
 

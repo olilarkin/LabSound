@@ -137,6 +137,9 @@ void AudioParamTimeline::insertEvent(const ParamEvent & event)
             if (m_events[i].type() == ParamEvent::SetValueCurve)
             {
                 double endTime = m_events[i].time() + m_events[i].duration();
+                // a curve cut short by cancelAndHoldAtTime ends at the hold
+                if (i + 1 < m_events.size() && m_events[i + 1].type() == ParamEvent::Hold)
+                    endTime = std::min(endTime, m_events[i + 1].time());
                 if (event.time() >= m_events[i].time() && event.time() < endTime)
                 {
                     throw std::runtime_error("ParamEvent::SetValueCurve overlaps existing");
@@ -174,6 +177,45 @@ void AudioParamTimeline::cancelScheduledValues(double startTime)
             break;
         }
     }
+    m_eventCount = static_cast<int>(m_events.size());
+}
+
+void AudioParamTimeline::cancelAndHoldAtTime(double cancelTime)
+{
+    requireNonNegativeTime(cancelTime, "cancelAndHoldAtTime: time must not be negative");
+    std::lock_guard<std::mutex> lock(m_eventsMutex);
+
+    // E1 is the last event at or before cancelTime, E2 the first one after it.
+    size_t e2 = 0;
+    while (e2 < m_events.size() && m_events[e2].time() <= cancelTime)
+        ++e2;
+
+    const bool rampUnderWay = e2 < m_events.size()
+                              && (m_events[e2].type() == ParamEvent::LinearRampToValue
+                                  || m_events[e2].type() == ParamEvent::ExponentialRampToValue);
+
+    if (rampUnderWay)
+    {
+        // Keep the ramp, but only up to cancelTime: the renderer then turns it
+        // into a value event holding what the original ramp had reached.
+        m_events[e2].setHoldTime(cancelTime);
+        m_events.erase(m_events.begin() + e2 + 1, m_events.end());
+    }
+    else
+    {
+        m_events.erase(m_events.begin() + e2, m_events.end());
+
+        // A SetTarget, or a curve that is still playing, is frozen at cancelTime.
+        if (e2 > 0)
+        {
+            ParamEvent & e1 = m_events[e2 - 1];
+            const bool running = e1.type() == ParamEvent::SetTarget
+                                 || (e1.type() == ParamEvent::SetValueCurve && cancelTime < e1.time() + e1.duration());
+            if (running && e1.time() < cancelTime)
+                m_events.push_back(ParamEvent(ParamEvent::Hold, 0, cancelTime, 0, 0, {}));
+        }
+    }
+
     m_eventCount = static_cast<int>(m_events.size());
 }
 
@@ -329,7 +371,18 @@ float AudioParamTimeline::valueAtTime(int governingIndex, double t, float previo
         if (!(t1 > t0))
             return v0;
 
-        const double x = (t - t0) / (t1 - t0);
+        const bool held = t >= next->holdTime();
+        const double x = ((held ? next->holdTime() : t) - t0) / (t1 - t0);
+
+        if (held)
+        {
+            // cancelAndHoldAtTime: the ramp stops here and its value is kept
+            float v = static_cast<float>(v0 + (v1 - v0) * x);
+            if (next->type() == ParamEvent::ExponentialRampToValue)
+                v = (v0 == 0 || (v0 < 0) != (v1 < 0) || v1 == 0) ? v0 : static_cast<float>(static_cast<double>(v0) * pow(static_cast<double>(v1) / static_cast<double>(v0), x));
+            next->becomeSetValue(next->holdTime(), v);
+            return v;
+        }
 
         if (next->type() == ParamEvent::LinearRampToValue)
             return static_cast<float>(v0 + (v1 - v0) * x);
@@ -361,6 +414,9 @@ float AudioParamTimeline::valueAtTime(int governingIndex, double t, float previo
 
         case ParamEvent::SetValueCurve:
             return valueCurveAt(event->curve(), event->hasStart() ? event->startTime() : event->time(), event->duration(), t);
+
+        case ParamEvent::Hold:
+            return event->hasStart() ? event->startValue() : previousValue;
 
         default:
             // SetValue, or a ramp that has reached its end value.
@@ -423,6 +479,16 @@ float AudioParamTimeline::valuesForTimeRangeImpl(
         {
             ++governing;
             ParamEvent & entered = m_events[governing];
+
+            if (entered.type() == ParamEvent::Hold && !entered.hasStart())
+            {
+                // Freeze the automation that was running at exactly the hold time.
+                // (The event is copied: evaluating may not touch the vector, but be safe.)
+                const double holdAt = entered.time();
+                const float heldValue = valueAtTime(governing - 1, holdAt, value);
+                m_events[governing].setStart(holdAt, heldValue);
+                continue;
+            }
 
             if (entered.type() == ParamEvent::SetValueCurve && !entered.hasStart())
             {

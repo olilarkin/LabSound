@@ -5,6 +5,7 @@
 #ifndef AudioParamTimeline_h
 #define AudioParamTimeline_h
 
+#include <limits>
 #include <atomic>
 #include "LabSound/core/AudioContext.h"
 #include <mutex>
@@ -25,6 +26,7 @@ public:
     void setTargetAtTime(float target, double time, double timeConstant);
     void setValueCurveAtTime(std::vector<float> & curve, double time, double duration);
     void cancelScheduledValues(double startTime);
+    void cancelAndHoldAtTime(double cancelTime);
 
     // Setting the parameter's value directly is equivalent to
     // setValueAtTime(value, currentTime). When events are scheduled the renderer
@@ -61,6 +63,7 @@ private:
             ExponentialRampToValue,
             SetTarget,
             SetValueCurve,
+            Hold,  // holds whatever value the automation has reached at its time (cancelAndHoldAtTime)
             LastType
         };
 
@@ -84,11 +87,13 @@ private:
             , m_hasStart(rhs.m_hasStart)
             , m_startTime(rhs.m_startTime)
             , m_startValue(rhs.m_startValue)
+            , m_holdTime(rhs.m_holdTime)
         {
         }
 
         const ParamEvent & operator=(const ParamEvent & rhs)
         {
+            m_holdTime = rhs.m_holdTime;
             m_hasStart = rhs.m_hasStart;
             m_startTime = rhs.m_startTime;
             m_startValue = rhs.m_startValue;
@@ -115,6 +120,18 @@ private:
         bool hasStart() const { return m_hasStart; }
         double startTime() const { return m_startTime; }
         float startValue() const { return m_startValue; }
+        // A ramp cancelled by cancelAndHoldAtTime runs until holdTime and then
+        // becomes a plain value event there.
+        double holdTime() const { return m_holdTime; }
+        void setHoldTime(double t) { m_holdTime = t; }
+        void becomeSetValue(double time, float value)
+        {
+            m_type = SetValue;
+            m_time = time;
+            m_value = value;
+            m_holdTime = std::numeric_limits<double>::infinity();
+        }
+
         void setStart(double time, float value)
         {
             m_hasStart = true;
@@ -134,6 +151,7 @@ private:
         bool m_hasStart = false;
         double m_startTime = 0;
         float m_startValue = 0;
+        double m_holdTime = std::numeric_limits<double>::infinity();
     };
 
     void insertEvent(const ParamEvent &);
