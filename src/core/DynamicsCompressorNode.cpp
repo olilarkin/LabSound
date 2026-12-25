@@ -39,6 +39,12 @@ DynamicsCompressorNode::DynamicsCompressorNode(AudioContext& ac)
 {
     addInput(std::unique_ptr<AudioNodeInput>(new AudioNodeInput(this)));
 
+    // channelCount 2, clamped-max, as in the spec: the compressor works on mono
+    // or stereo, and wider input is down-mixed.
+    _self->m_channelCount = 2;
+    _self->m_channelCountMode = ChannelCountMode::ClampedMax;
+    _self->m_channelInterpretation = ChannelInterpretation::Speakers;
+
     m_threshold = param("threshold");
     m_knee = param("knee");
     m_ratio = param("ratio");
