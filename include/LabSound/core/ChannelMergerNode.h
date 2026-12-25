@@ -15,7 +15,7 @@ class AudioContext;
 class ChannelMergerNode : public AudioNode
 {
 public:
-    ChannelMergerNode(AudioContext& ac, int numberOfInputs = 1);
+    ChannelMergerNode(AudioContext& ac, int numberOfInputs = 6);
     virtual ~ChannelMergerNode() = default;
 
     static const char* static_name(){ return "ChannelMerger"; }
@@ -23,7 +23,7 @@ public:
     static AudioNodeDescriptor * desc();
 
     void addInputs(int n);
-    void setOutputChannelCount(int n) { m_desiredNumberOfOutputChannels = n; }
+    void setOutputChannelCount(int n);
 
     // AudioNode
     virtual void process(ContextRenderLock &, int bufferSize) override;
@@ -33,7 +33,7 @@ private:
     virtual double tailTime(ContextRenderLock & r) const override { return 0; }
     virtual double latencyTime(ContextRenderLock & r) const override { return 0; }
 
-    int m_desiredNumberOfOutputChannels = 1;  // default
+    int m_desiredNumberOfOutputChannels = 6;  // default
 };
 
 }  // namespace lab

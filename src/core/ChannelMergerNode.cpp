@@ -2,6 +2,7 @@
 // Copyright (C) 2010, Google Inc. All rights reserved.
 // Copyright (C) 2015+, The LabSound Authors. All rights reserved.
 
+#include <stdexcept>
 #include "LabSound/core/ChannelMergerNode.h"
 #include "LabSound/core/AudioBus.h"
 #include "LabSound/core/AudioContext.h"
@@ -22,9 +23,18 @@ AudioNodeDescriptor * ChannelMergerNode::desc()
     return &d;
 }
 
+// IndexSizeError in the specification. Checked before any base or member is
+// built from the value.
+static int checkedMergerChannelCount(int n)
+{
+    if (n < 1 || n > 32)
+        throw std::out_of_range("ChannelMergerNode: the number of inputs / output channels must be in [1, 32]");
+    return n;
+}
+
 ChannelMergerNode::ChannelMergerNode(AudioContext & ac, int numberOfInputs_)
 : AudioNode(ac, *desc())
-, m_desiredNumberOfOutputChannels(numberOfInputs_)
+, m_desiredNumberOfOutputChannels(checkedMergerChannelCount(numberOfInputs_))
 {
     // Each input is mono: channelCount 1, channelCountMode explicit. A stereo
     // (or wider) connection is down-mixed to mono before it is merged, rather
@@ -37,8 +47,16 @@ ChannelMergerNode::ChannelMergerNode(AudioContext & ac, int numberOfInputs_)
     initialize();
 }
 
+void ChannelMergerNode::setOutputChannelCount(int n)
+{
+    m_desiredNumberOfOutputChannels = checkedMergerChannelCount(n);
+}
+
 void ChannelMergerNode::addInputs(int n)
 {
+    if (n < 0 || numberOfInputs() + n > 32)
+        throw std::out_of_range("ChannelMergerNode: at most 32 inputs are supported");
+
     // Create the requested number of inputs.
     for (int i = 0; i < n; ++i)
         addInput(std::unique_ptr<AudioNodeInput>(new AudioNodeInput(this)));
