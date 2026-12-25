@@ -23,6 +23,7 @@
 #include "concurrentqueue/concurrentqueue.h"
 #include "libnyquist/Encoders.h"
 
+#include <cstring>
 #include <assert.h>
 #include <queue>
 #include <stdio.h>
@@ -1131,16 +1132,51 @@ float AudioContext::sampleRate() const
     return _destinationNode->getSamplingInfo().sampling_rate;
 }
 
-void AudioContext::startOfflineRendering()
+// startRendering() of an OfflineAudioContext: render `framesToProcess` frames of
+// the graph into `destination`, a quantum at a time, dispatching events as it
+// goes, then call offlineRenderCompleteCallback. It returns when rendering is
+// complete. (This used to take no arguments and start the context's device,
+// which for an offline context renders nothing.)
+void AudioContext::startOfflineRendering(AudioBus * destination, int framesToProcess)
 {
     if (!m_isOfflineContext)
         throw std::runtime_error("context was not constructed for offline rendering");
-    
-    if (!_destinationNode || !_destinationNode->device())
-        return;
-    
+    if (!destination)
+        throw std::invalid_argument("startOfflineRendering: no bus to render into");
+    if (framesToProcess < 0)
+        throw std::out_of_range("startOfflineRendering: the length must not be negative");
+    if (!_destinationNode)
+        throw std::logic_error("startOfflineRendering: the context has no destination node");
+
     _contextIsInitialized = 1;
-    _destinationNode->device()->start();
+
+    // offlineRender() renders every quantum into the start of the bus it is
+    // given (it is meant to be used with a RecorderNode), so render quantum by
+    // quantum into a scratch bus and lay the quanta end to end in `destination`.
+    const int quantum = AudioNode::ProcessingSizeInFrames;
+    const int channels = std::max(1, _destinationNode->channelCount());
+    AudioBus scratch(channels, quantum);
+    scratch.setSampleRate(sampleRate());
+
+    const int length = std::min(framesToProcess, destination->length());
+    destination->zero();
+
+    // completion is announced once, at the end, not after every quantum
+    std::function<void()> complete;
+    std::swap(complete, offlineRenderCompleteCallback);
+
+    for (int frame = 0; frame < length; frame += quantum)
+    {
+        _destinationNode->offlineRender(&scratch, quantum);
+        const int count = std::min(quantum, length - frame);
+        for (int c = 0; c < destination->numberOfChannels() && c < channels; ++c)
+            memcpy(destination->channel(c)->mutableData() + frame, scratch.channel(c)->data(), sizeof(float) * count);
+    }
+    destination->clearSilentFlag();
+
+    std::swap(complete, offlineRenderCompleteCallback);
+    if (offlineRenderCompleteCallback)
+        offlineRenderCompleteCallback();
 }
 
 void AudioContext::suspend()

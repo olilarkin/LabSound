@@ -306,7 +306,9 @@ public:
 
     // engine
     
-    void startOfflineRendering();
+    // Render framesToProcess frames into destination and return when done;
+    // offlineRenderCompleteCallback is called at the end.
+    void startOfflineRendering(AudioBus * destination, int framesToProcess);
     std::function<void()> offlineRenderCompleteCallback;
 
     // suspend the progression of time and processing in the audio context,
