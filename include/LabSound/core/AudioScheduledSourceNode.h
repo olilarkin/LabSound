@@ -37,6 +37,12 @@ public:
     {
         if (when < 0)
             throw std::out_of_range("start time must not be negative");
+        // A source may only be started once. Starting it again used to
+        // reschedule a node that was already playing, cancel a pending stop,
+        // or replay a node that had already ended.
+        if (_sourceStarted)
+            throw std::runtime_error("AudioScheduledSourceNode::start may only be called once");
+        _sourceStarted = true;
         _self->_scheduler.start(when);
     }
 
@@ -53,6 +59,9 @@ public:
     SchedulingState playbackState() const { return _self->_scheduler._playbackState; }
     bool hasFinished() const { return _self->_scheduler.hasFinished(); }
     void setOnEnded(std::function<void()> fn) { _self->_scheduler._onEnded = fn; }
+
+protected:
+    bool _sourceStarted = false;
 };
 
 }  // namespace lab

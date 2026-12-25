@@ -226,7 +226,9 @@ void ConvolverNode::_activateNewImpulse()
         _swap_ready = true;
     }
 
-    start(0);
+    // (re)activate through the scheduler directly: this runs every time an
+    // impulse is set, and the public start() is single-shot.
+    _self->_scheduler.start(0);
 }
 
 std::shared_ptr<AudioBus> ConvolverNode::getImpulse() const
