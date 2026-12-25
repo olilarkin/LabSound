@@ -61,7 +61,7 @@ protected:
     // Lookahead section.
     enum
     {
-        MaxPreDelayFrames = 1024
+        MaxPreDelayFrames = 4096
     };
     enum
     {
