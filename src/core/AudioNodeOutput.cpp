@@ -111,8 +111,10 @@ AudioBus * AudioNodeOutput::pull(ContextRenderLock & r, AudioBus * inPlaceBus, i
     ASSERT(r.context());
     ASSERT(m_renderingFanOutCount > 0 || m_renderingParamFanOutCount > 0);
 
+    // m_inPlaceBus still points at the bus of the previous pull here, which the
+    // caller may have freed since (a second offlineRender() into a new bus). It
+    // must not be touched until it has been replaced below.
     m_internalBus->setSampleRate(r.context()->sampleRate());
-    bus(r)->setSampleRate(r.context()->sampleRate());
 
     // Causes our AudioNode to process if it hasn't already for this render quantum.
     // We try to do in-place processing (using inPlaceBus) if at all possible,
@@ -126,6 +128,7 @@ AudioBus * AudioNodeOutput::pull(ContextRenderLock & r, AudioBus * inPlaceBus, i
 
     // Setup the actual destination bus for processing when our node's process() method gets called in processIfNecessary() below.
     m_inPlaceBus = useInPlaceBus ? inPlaceBus : 0;
+    bus(r)->setSampleRate(r.context()->sampleRate());
 
     auto n = sourceNode();
     if (!n)
