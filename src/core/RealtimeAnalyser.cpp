@@ -81,8 +81,9 @@ void RealtimeAnalyser::setFftSize(int fftSize)
 
 void RealtimeAnalyser::writeInput(ContextRenderLock & r, AudioBus * bus, int framesToProcess)
 {
-    bool isBusGood = bus && bus->numberOfChannels() > 0 && bus->channel(0)->length() >= framesToProcess && r.context();
-    if (!isBusGood)
+    // A null bus stands for a silent (unconnected) input.
+    bool isBusGood = !bus || (bus->numberOfChannels() > 0 && bus->channel(0)->length() >= framesToProcess);
+    if (!isBusGood || framesToProcess <= 0)
         return;
 
     // FIXME : allow to work with non-FFTSize divisible chunking
@@ -91,24 +92,53 @@ void RealtimeAnalyser::writeInput(ContextRenderLock & r, AudioBus * bus, int fra
     if (!isDestinationGood)
         return;
 
-    // copy data for analysis
-    const float * source = bus->channel(0)->data();
     float * dest = m_inputBuffer.data() + m_writeIndex;
 
-    // The source has already been sanity checked with isBusGood above.
-    memcpy(dest, source, sizeof(float) * framesToProcess);
+    // The analysed signal is the input down-mixed to mono as if by an input with
+    // channelCount 1 and channelInterpretation "speakers".
+    const int numberOfChannels = bus ? bus->numberOfChannels() : 0;
 
-    // Sum all channels in one if numberOfChannels > 1.
-    const size_t numberOfChannels = bus->numberOfChannels();
-    if (numberOfChannels > 1)
+    auto add = [&](int channel, float gain, bool first)
     {
-        for (int i = 1; i < numberOfChannels; i++)
-        {
-            source = bus->channel(i)->data();
-            VectorMath::vadd(dest, 1, source, 1, dest, 1, framesToProcess);
-        }
-        const float scale = 1.f / numberOfChannels;
-        VectorMath::vsmul(dest, 1, &scale, dest, 1, framesToProcess);
+        const float * source = bus->channel(channel)->data();
+        if (first)
+            VectorMath::vsmul(source, 1, &gain, dest, 1, framesToProcess);
+        else
+            VectorMath::vsma(source, 1, &gain, dest, 1, framesToProcess);
+    };
+
+    switch (numberOfChannels)
+    {
+        case 0:
+            memset(dest, 0, sizeof(float) * framesToProcess);
+            break;
+
+        case 2:
+            add(0, 0.5f, true);
+            add(1, 0.5f, false);
+            break;
+
+        case 4:
+            add(0, 0.25f, true);
+            add(1, 0.25f, false);
+            add(2, 0.25f, false);
+            add(3, 0.25f, false);
+            break;
+
+        case 6:
+            // 5.1 is L R C LFE SL SR
+            add(0, 0.7071067811865476f, true);
+            add(1, 0.7071067811865476f, false);
+            add(2, 1.f, false);
+            add(4, 0.5f, false);
+            add(5, 0.5f, false);
+            break;
+
+        default:
+            // mono, and layouts without a speaker down-mix (mixed discretely:
+            // the first channel)
+            memcpy(dest, bus->channel(0)->data(), sizeof(float) * framesToProcess);
+            break;
     }
 
     m_writeIndex += framesToProcess;
