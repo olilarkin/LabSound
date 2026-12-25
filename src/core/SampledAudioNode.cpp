@@ -22,6 +22,7 @@
 #include <cmath>
 #include <cstdint>
 #include <stdexcept>
+#include <atomic>
 using namespace lab;
 
 namespace lab {
@@ -64,6 +65,10 @@ namespace lab {
         int32_t greatest_cursor = -1;
         std::weak_ptr<AudioContext::AudioContextInterface> ac;
         bool bus_setting_updated = false;
+
+        // set by the audio thread while voices exist, so that a restart after
+        // stop() can tell that there are stale ones to discard
+        std::atomic<bool> stopped_with_voices{false};
     };
 
     static AudioParamDescriptor s_saParams[] = {
@@ -153,7 +158,17 @@ namespace lab {
         _sourceStarted = true;
 
         if (!isPlayingOrScheduled())
+        {
+            // The node was stopped (or has never run). Whatever was still queued or
+            // playing when it stopped must not come back with this start.
+            if (_internals->stopped_with_voices.exchange(false))
+            {
+                Scheduled clear;
+                clear.loopCount = -2;
+                _internals->incoming.enqueue(clear);
+            }
             _self->_scheduler.start(0.);
+        }
 
         // The voice plays the buffer that is current now, even if another one is
         // set while it plays. If there is none yet, it takes the first one set.
@@ -462,6 +477,8 @@ namespace lab {
                     _internals->greatest_cursor = cursor;
             }
         }
+
+        _internals->stopped_with_voices = !_internals->scheduled.empty();
 
         // retire the voices that have finished
         for (size_t i = 0; i < _internals->scheduled.size();)
