@@ -123,66 +123,75 @@ int AudioNodeInput::numberOfChannels(ContextRenderLock & r) const
 
 AudioBus * AudioNodeInput::bus(ContextRenderLock & r)
 {
-    // Handle single connection specially to allow for in-place processing.
-    // note: The webkit sources check for max, but I can't see how that's correct
-
-    // @tofix - did I miss part of the merge?
-    if (numberOfRenderingConnections(r) == 1)  // && node()->channelCountMode() == ChannelCountMode::Max)
+    // A single connection that already has the channel count this input computes
+    // needs no mixing, and is passed straight through (which also allows in-place
+    // processing). Everything else goes through the summing bus, where it is up-
+    // or down-mixed according to the node's channelCount, channelCountMode and
+    // channelInterpretation.
+    if (numberOfRenderingConnections(r) == 1)
     {
         std::shared_ptr<AudioNodeOutput> output = renderingOutput(r, 0);
-        if (output)
+        if (output && output->bus(r)->numberOfChannels() == numberOfChannels(r))
         {
             return output->bus(r);
         }
     }
 
-    // Multiple connections case (or no connections).
     return m_internalSummingBus.get();
 }
 
 AudioBus * AudioNodeInput::pull(ContextRenderLock & r, AudioBus * inPlaceBus, int bufferSize)
 {
     updateRenderingState(r);
-    m_destinationNode->checkNumberOfChannelsForInput(r, this);
 
-    size_t num_connections = numberOfRenderingConnections(r);
+    const int num_connections = numberOfRenderingConnections(r);
 
-    // Handle single connection case.
-    if (num_connections == 1)
+    // Render the connected outputs first. A node may change its output's channel
+    // count while it processes, so the channel count of this input can only be
+    // computed once its sources have run.
+    int liveConnections = 0;
+    AudioBus * singleBus = nullptr;
+    for (int i = 0; i < num_connections; ++i)
     {
-        // If this input is simply passing data through, then immediately delegate the pull request to it.
-        auto output = renderingOutput(r, 0);
+        auto output = renderingOutput(r, i);
         if (output)
         {
-            return output->pull(r, inPlaceBus, bufferSize);
+            singleBus = output->pull(r, num_connections == 1 ? inPlaceBus : nullptr, bufferSize);
+            ++liveConnections;
         }
-
-        num_connections = 0;  // if there's a single input, but it has no output; treat this input as silent.
     }
 
-    if (num_connections == 0)
+    const int channels = numberOfChannels(r);
+    m_destinationNode->checkNumberOfChannelsForInput(r, this);
+
+    if (liveConnections == 1 && singleBus && singleBus->numberOfChannels() == channels)
     {
-        // Generate silence if we're not connected to anything, and return the silent bus
-        /// @TODO a possible optimization is to flag silence and propagate it to consumers of this input.
-        m_internalSummingBus->zero();
-        return m_internalSummingBus.get();
+        // nothing to mix
+        return singleBus;
     }
 
-    // multiple connections
+    if (m_internalSummingBus->numberOfChannels() != channels)
+        m_internalSummingBus = std::unique_ptr<AudioBus>(new AudioBus(channels, AudioNode::ProcessingSizeInFrames));
+
+    // An unconnected input is silent.
     m_internalSummingBus->zero();
+
+    if (!liveConnections)
+        return m_internalSummingBus.get();
+
+    const ChannelInterpretation interpretation = m_destinationNode->channelInterpretation();
 
     for (int i = 0; i < num_connections; ++i)
     {
         auto output = renderingOutput(r, i);
         if (output)
         {
-            // Render audio from this output.
-            AudioBus * connectionBus = output->pull(r, 0, bufferSize);
-
-            // Sum, with unity-gain.
-            m_internalSummingBus->sumFrom(*connectionBus);
+            // Already rendered above; mix it in with unity gain.
+            AudioBus * connectionBus = liveConnections == 1 ? singleBus : output->bus(r);
+            m_internalSummingBus->sumFrom(*connectionBus, interpretation);
         }
     }
+
     return m_internalSummingBus.get();
 }
 
