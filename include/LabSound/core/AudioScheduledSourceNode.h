@@ -4,6 +4,7 @@
 #ifndef AudioScheduledSourceNode_h
 #define AudioScheduledSourceNode_h
 
+#include <stdexcept>
 #include "LabSound/core/AudioNode.h"
 
 namespace lab
@@ -32,12 +33,22 @@ public:
     }
 
     // Start time, measured as seconds from the current epochal time
-    void start(float when) { _self->_scheduler.start(when); }
+    void start(float when)
+    {
+        if (when < 0)
+            throw std::out_of_range("start time must not be negative");
+        _self->_scheduler.start(when);
+    }
 
     uint64_t startWhen() const { return _self->_scheduler._startWhen; }
 
     // Stop time, measured as seconds from the current epochal time
-    void stop(float when) { _self->_scheduler.stop(when); }
+    void stop(float when)
+    {
+        if (when < 0)
+            throw std::out_of_range("stop time must not be negative");
+        _self->_scheduler.stop(when);
+    }
 
     SchedulingState playbackState() const { return _self->_scheduler._playbackState; }
     bool hasFinished() const { return _self->_scheduler.hasFinished(); }

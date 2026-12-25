@@ -257,6 +257,10 @@ void AudioNodeScheduler::start(double when)
         return;
     }
 
+    // a negative time means "now"; converting a negative double to an unsigned frame count is undefined
+    if (when < 0)
+        when = 0;
+
     // Absolute frame: `when` is an absolute time per the Web Audio spec, not relative to the scheduler's
     // _epoch. _epoch is 0 for a freshly created source but becomes currentSampleFrame once the source has
     // been pulled, so an already-connected source started later drifted by ~currentTime. Round rather than
