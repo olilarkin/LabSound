@@ -19,32 +19,32 @@ using namespace std;
 namespace lab
 {
 
-void AudioParamTimeline::setValueAtTime(float value, float time)
+void AudioParamTimeline::setValueAtTime(float value, double time)
 {
     insertEvent(ParamEvent(ParamEvent::SetValue, value, time, 0, 0, {}));
 }
 
-void AudioParamTimeline::linearRampToValueAtTime(float value, float time)
+void AudioParamTimeline::linearRampToValueAtTime(float value, double time)
 {
     insertEvent(ParamEvent(ParamEvent::LinearRampToValue, value, time, 0, 0, {}));
 }
 
-void AudioParamTimeline::exponentialRampToValueAtTime(float value, float time)
+void AudioParamTimeline::exponentialRampToValueAtTime(float value, double time)
 {
     insertEvent(ParamEvent(ParamEvent::ExponentialRampToValue, value, time, 0, 0, {}));
 }
 
-void AudioParamTimeline::setTargetAtTime(float target, float time, float timeConstant)
+void AudioParamTimeline::setTargetAtTime(float target, double time, double timeConstant)
 {
     insertEvent(ParamEvent(ParamEvent::SetTarget, target, time, timeConstant, 0, {}));
 }
 
-void AudioParamTimeline::setValueCurveAtTime(std::vector<float> & curve, float time, float duration)
+void AudioParamTimeline::setValueCurveAtTime(std::vector<float> & curve, double time, double duration)
 {
     insertEvent(ParamEvent(ParamEvent::SetValueCurve, 0, time, 0, duration, curve));
 }
 
-static bool isValidNumber(float x)
+static bool isValidNumber(double x)
 {
     return !std::isnan(x) && !std::isinf(x);
 }
@@ -67,7 +67,7 @@ void AudioParamTimeline::insertEvent(const ParamEvent & event)
     std::lock_guard<std::mutex> lock(m_eventsMutex);
 
     unsigned i = 0;
-    float insertTime = event.time();
+    double insertTime = event.time();
 
     for (i = 0; i < m_events.size(); ++i)
     {
@@ -112,7 +112,7 @@ void AudioParamTimeline::insertEvent(const ParamEvent & event)
     m_events.insert(m_events.begin() + i, event);
 }
 
-void AudioParamTimeline::cancelScheduledValues(float startTime)
+void AudioParamTimeline::cancelScheduledValues(double startTime)
 {
     std::lock_guard<std::mutex> lock(m_eventsMutex);
 
@@ -314,7 +314,7 @@ float AudioParamTimeline::valuesForTimeRangeImpl(
 
                     // Exponential approach to target value with given time constant.
                     float target = event.value();
-                    float timeConstant = event.timeConstant();
+                    double timeConstant = event.timeConstant();
                     float discreteTimeConstant = static_cast<float>(AudioUtilities::discreteTimeConstantForSampleRate(timeConstant, controlRate));
 
                     for (; writeIndex < fillToFrame; ++writeIndex)
@@ -333,7 +333,7 @@ float AudioParamTimeline::valuesForTimeRangeImpl(
                     size_t numberOfCurvePoints = curve.size() > 0 ? curve.size() : 0;
 
                     // Curve events have duration, so don't just use next event time.
-                    float duration = event.duration();
+                    double duration = event.duration();
 
                     // How much to step the curve index for each frame.  This is basically the term
                     // (N - 1)/Td in the specification.

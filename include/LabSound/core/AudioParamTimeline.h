@@ -18,12 +18,12 @@ class AudioParamTimeline
 public:
     AudioParamTimeline() {}
 
-    void setValueAtTime(float value, float time);
-    void linearRampToValueAtTime(float value, float time);
-    void exponentialRampToValueAtTime(float value, float time);
-    void setTargetAtTime(float target, float time, float timeConstant);
-    void setValueCurveAtTime(std::vector<float> & curve, float time, float duration);
-    void cancelScheduledValues(float startTime);
+    void setValueAtTime(float value, double time);
+    void linearRampToValueAtTime(float value, double time);
+    void exponentialRampToValueAtTime(float value, double time);
+    void setTargetAtTime(float target, double time, double timeConstant);
+    void setValueCurveAtTime(std::vector<float> & curve, double time, double duration);
+    void cancelScheduledValues(double startTime);
 
     // hasValue is set to true if a valid timeline value is returned.
     // otherwise defaultValue is returned.
@@ -57,7 +57,7 @@ private:
             LastType
         };
 
-        ParamEvent(Type type, float value, float time, float timeConstant, float duration, std::vector<float> curve)
+        ParamEvent(Type type, float value, double time, double timeConstant, double duration, std::vector<float> curve)
             : m_type(type)
             , m_value(value)
             , m_time(time)
@@ -91,17 +91,19 @@ private:
 
         unsigned type() const { return m_type; }
         float value() const { return m_value; }
-        float time() const { return m_time; }
-        float timeConstant() const { return m_timeConstant; }
-        float duration() const { return m_duration; }
+        double time() const { return m_time; }
+        double timeConstant() const { return m_timeConstant; }
+        double duration() const { return m_duration; }
         std::vector<float> & curve() { return m_curve; }
 
     private:
         unsigned m_type;
         float m_value;
-        float m_time;
-        float m_timeConstant;
-        float m_duration;
+        // Times are kept in double: a float has ~0.25 ms resolution at one hour,
+        // i.e. many sample-frames.
+        double m_time;
+        double m_timeConstant;
+        double m_duration;
         std::vector<float> m_curve;
     };
 
