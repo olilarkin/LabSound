@@ -42,7 +42,13 @@ public:
     virtual void reset(ContextRenderLock &) override { }
 
     OscillatorType type() const;
+
+    // Throws std::invalid_argument for OscillatorType::CUSTOM: a custom waveform
+    // is selected by setPeriodicWave().
     void setType(OscillatorType type);
+
+    // Use a custom waveform; the type becomes OscillatorType::CUSTOM.
+    void setPeriodicWave(std::shared_ptr<PeriodicWave> wave);
 
     std::shared_ptr<AudioParam> amplitude() { return m_amplitude; }
     std::shared_ptr<AudioParam> frequency() { return m_frequency; }
@@ -55,6 +61,17 @@ public:
     std::shared_ptr<AudioParam> m_detune;    // Detune value in Cents.
 
     void process_oscillator(ContextRenderLock & r, int bufferSize, int offset, int count);
+
+    // wavetable rendering (audio thread)
+    void renderWaveTable(PeriodicWave & wave, float sampleRate, float sign,
+                         const float * phaseIncrements, const float * amplitudes, const float * bias,
+                         float * dest, int begin, int end);
+
+    std::shared_ptr<PeriodicWave> m_customWave;   // set by setPeriodicWave (atomic access)
+    std::shared_ptr<PeriodicWave> m_renderWave;   // owned by the audio thread
+    OscillatorType m_renderWaveType = OscillatorType::OSCILLATOR_NONE;
+    float m_renderWaveSampleRate = 0;
+    float m_contextSampleRate = 0;
 
     AudioFloatArray m_phaseIncrements;
     AudioFloatArray m_biasValues;

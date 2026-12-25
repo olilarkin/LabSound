@@ -20,6 +20,12 @@
 #include "LabSound/extended/VectorMath.h"
 
 #include <algorithm>
+#include <memory>
+#include <atomic>
+#include <stdexcept>
+#include <limits>
+#include <mutex>
+#include <map>
 #include <cmath>
 //#include <emmintrin.h>
 
@@ -63,6 +69,35 @@ static inline double wrapPhase(double phase)
     return phase;
 }
 
+// The band-limited tables of the basic waveforms depend only on the sample rate,
+// and are expensive to build (one inverse FFT per pitch range), so they are
+// shared between all oscillators.
+static std::shared_ptr<PeriodicWave> prepareWaveTable(OscillatorType type, float sampleRate)
+{
+    if (!(sampleRate > 0))
+        return {};
+
+    // FALLING_SAWTOOTH is the sawtooth table read with the sign flipped
+    if (type == OscillatorType::FALLING_SAWTOOTH)
+        type = OscillatorType::SAWTOOTH;
+
+    if (type != OscillatorType::SQUARE && type != OscillatorType::SAWTOOTH && type != OscillatorType::TRIANGLE)
+        return {};
+
+    static std::mutex cacheMutex;
+    static std::map<std::pair<int, int>, std::shared_ptr<PeriodicWave>> cache;
+
+    const std::pair<int, int> key(static_cast<int>(type), static_cast<int>(sampleRate));
+    std::lock_guard<std::mutex> lock(cacheMutex);
+    auto it = cache.find(key);
+    if (it != cache.end())
+        return it->second;
+
+    auto wave = std::make_shared<PeriodicWave>(sampleRate, type);
+    cache[key] = wave;
+    return wave;
+}
+
 static char const * const s_types[] = {
     "None", "Sine", "FastSine", "Square", "Sawtooth", "Falling Sawtooth",
     "Triangle", "Custom", nullptr};
@@ -93,8 +128,10 @@ OscillatorNode::OscillatorNode(AudioContext & ac)
     m_amplitude = param("amplitude");
     m_bias = param("bias");
 
+    m_contextSampleRate = ac.sampleRate();
+
     m_type = setting("type");
-    m_type->setValueChanged([this]() { setType(OscillatorType(m_type->valueUint32())); });
+    m_type->setValueChanged([this]() { prepareWaveTable(OscillatorType(m_type->valueUint32()), m_contextSampleRate); });
 
     setType(OscillatorType::SINE);
     initialize();
@@ -112,7 +149,63 @@ OscillatorType OscillatorNode::type() const
 
 void OscillatorNode::setType(OscillatorType type)
 {
+    // InvalidStateError in the specification: "custom" cannot be set directly.
+    if (type == OscillatorType::CUSTOM)
+        throw std::invalid_argument("OscillatorNode: use setPeriodicWave() to select a custom waveform");
+
     m_type->setUint32(static_cast<uint32_t>(type));
+}
+
+void OscillatorNode::setPeriodicWave(std::shared_ptr<PeriodicWave> wave)
+{
+    if (!wave)
+        throw std::invalid_argument("OscillatorNode::setPeriodicWave: null wave");
+
+    std::atomic_store(&m_customWave, wave);
+    m_type->setUint32(static_cast<uint32_t>(OscillatorType::CUSTOM));
+}
+
+// Band-limited rendering. The tables hold one period, built from the waveform's
+// Fourier series with the partials that would alias removed; which pair of tables
+// to read depends on the fundamental frequency.
+void OscillatorNode::renderWaveTable(PeriodicWave & wave, float sampleRate, float sign,
+                                     const float * phaseIncrements, const float * amplitudes, const float * bias,
+                                     float * dest, int begin, int end)
+{
+    const double twoPi = 2.0 * static_cast<double>(LAB_PI);
+    const unsigned tableSize = wave.periodicWaveSize();
+    const unsigned mask = tableSize - 1;  // the size is a power of two
+    const double indexScale = static_cast<double>(tableSize) / twoPi;
+    const double incrementToHz = static_cast<double>(sampleRate) / twoPi;
+
+    float * lower = nullptr;
+    float * higher = nullptr;
+    float tableFactor = 0;
+    float lastIncrement = std::numeric_limits<float>::quiet_NaN();
+
+    for (int i = begin; i < end; ++i)
+    {
+        const float increment = phaseIncrements[i];
+        if (increment != lastIncrement || !lower)
+        {
+            wave.waveDataForFundamentalFrequency(static_cast<float>(increment * incrementToHz), lower, higher, tableFactor);
+            lastIncrement = increment;
+        }
+
+        const double position = phase * indexScale;
+        const unsigned index = static_cast<unsigned>(position);
+        const float fraction = static_cast<float>(position - static_cast<double>(index));
+        const unsigned i0 = index & mask;
+        const unsigned i1 = (index + 1) & mask;
+
+        const float sampleHigher = higher[i0] + fraction * (higher[i1] - higher[i0]);
+        const float sampleLower = lower[i0] + fraction * (lower[i1] - lower[i0]);
+        const float sample = (1 - tableFactor) * sampleHigher + tableFactor * sampleLower;
+
+        dest[i] = bias[i] + sign * amplitudes[i] * sample;
+
+        phase = wrapPhase(phase + increment);
+    }
 }
 
 void OscillatorNode::process_oscillator(ContextRenderLock & r, int bufferSize, int offset, int count)
@@ -258,60 +351,42 @@ void OscillatorNode::process_oscillator(ContextRenderLock & r, int bufferSize, i
             break;
             
         case OscillatorType::SQUARE:
-            for (int i = quantumFrameOffset; i < nonSilentFramesToProcess; ++i)
-            {
-                float amp = amplitudes[i];
-                destP[i] = static_cast<float>(bias[i] + (phase < pi ? amp : -amp));
-                phase += phaseIncrements[i];
-                phase = wrapPhase(phase);
-            }
-            break;
-            
         case OscillatorType::SAWTOOTH:
-            for (int i = quantumFrameOffset; i < nonSilentFramesToProcess; ++i)
-            {
-                float amp = amplitudes[i];
-                // The spec's sawtooth is the odd function x(t) = t / pi on (-pi, pi):
-                // it starts at 0, rises to +1 at half a period, jumps to -1 and
-                // rises back to 0.
-                destP[i] = static_cast<float>(bias[i] + amp * (phase < pi ? phase / pi : phase / pi - 2.0));
-                phase += phaseIncrements[i];
-                phase = wrapPhase(phase);
-            }
-            break;
-            
         case OscillatorType::FALLING_SAWTOOTH:
-            for (int i = quantumFrameOffset; i < nonSilentFramesToProcess; ++i)
-            {
-                float amp = amplitudes[i];
-                // the mirror image of SAWTOOTH
-                destP[i] = static_cast<float>(bias[i] - amp * (phase < pi ? phase / pi : phase / pi - 2.0));
-                phase += phaseIncrements[i];
-                phase = wrapPhase(phase);
-            }
-            break;
-            
         case OscillatorType::TRIANGLE:
-            for (int i = quantumFrameOffset; i < nonSilentFramesToProcess; ++i)
+        case OscillatorType::CUSTOM:
+        {
+            // These waveforms have partials up to infinity, so they are rendered from
+            // band-limited tables rather than from their ideal shape, which aliases.
+            if (type == OscillatorType::CUSTOM)
             {
-                float amp = amplitudes[i];
-                // The spec's triangle is an odd function: 0 at phase 0, +1 at pi / 2,
-                // back through 0 at pi, -1 at 3 pi / 2.
-                double tri;
-                if (phase < 0.5 * pi)
-                    tri = 2.0 * phase / pi;
-                else if (phase < 1.5 * pi)
-                    tri = 2.0 - 2.0 * phase / pi;
-                else
-                    tri = 2.0 * phase / pi - 4.0;
-                destP[i] = static_cast<float>(bias[i] + amp * tri);
-                
-                phase += phaseIncrements[i];
-                phase = wrapPhase(phase);
+                m_renderWave = std::atomic_load(&m_customWave);
+                m_renderWaveType = type;
             }
+            else if (!m_renderWave || m_renderWaveType != type || m_renderWaveSampleRate != sample_rate)
+            {
+                // Normally already built, by setType(), on the calling thread.
+                m_renderWave = prepareWaveTable(type, sample_rate);
+                m_renderWaveType = type;
+                m_renderWaveSampleRate = sample_rate;
+            }
+
+            if (!m_renderWave)
+            {
+                outputBus->zero();
+                return;
+            }
+
+            renderWaveTable(*m_renderWave, sample_rate, type == OscillatorType::FALLING_SAWTOOTH ? -1.f : 1.f,
+                            phaseIncrements, amplitudes, bias, destP, quantumFrameOffset, nonSilentFramesToProcess);
             break;
-            
-        default: break; // other types do nothing
+        }
+
+        default:
+            // OSCILLATOR_NONE
+            outputBus->zero();
+            return;
+
     }
     
     outputBus->clearSilentFlag();
@@ -319,14 +394,7 @@ void OscillatorNode::process_oscillator(ContextRenderLock & r, int bufferSize, i
 
 void OscillatorNode::process(ContextRenderLock & r, int bufferSize)
 {
-    OscillatorType type = static_cast<OscillatorType>(m_type->valueUint32());
-    if (type != OscillatorType::CUSTOM)
-    {
-        process_oscillator(r, bufferSize, _self->_scheduler._renderOffset, _self->_scheduler._renderLength);
-        return;
-    }
-
-    return;
+    process_oscillator(r, bufferSize, _self->_scheduler._renderOffset, _self->_scheduler._renderLength);
 }
 
 bool OscillatorNode::propagatesSilence(ContextRenderLock & r) const
