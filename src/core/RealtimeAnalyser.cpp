@@ -130,8 +130,18 @@ void RealtimeAnalyser::doFFTAnalysis()
         memcpy(tempP, inputBuffer + writeIndex - fftSize, sizeof(*tempP) * fftSize);
     }
 
-    // Window the input samples.
-    ApplyWindowFunctionInplace(WindowFunction::blackman, tempP, fftSize);
+    // Window the input samples with the Blackman window of the specification,
+    //   w[n] = 0.42 - 0.5 cos(2 pi n / N) + 0.08 cos(4 pi n / N),  n = 0 .. N - 1.
+    // Note the denominator N: the generic window functions are the symmetric
+    // (N - 1) form.
+    {
+        const double twoPiOverN = 2.0 * static_cast<double>(LAB_PI) / static_cast<double>(fftSize);
+        for (uint32_t n = 0; n < fftSize; ++n)
+        {
+            const double x = twoPiOverN * n;
+            tempP[n] *= static_cast<float>(0.42 - 0.5 * cos(x) + 0.08 * cos(2.0 * x));
+        }
+    }
 
     // Do the analysis.
     m_analysisFrame->computeForwardFFT(tempP);
