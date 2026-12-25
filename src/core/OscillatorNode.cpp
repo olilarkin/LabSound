@@ -250,10 +250,10 @@ void OscillatorNode::process_oscillator(ContextRenderLock & r, int bufferSize, i
         case OscillatorType::FAST_SINE:
             for (int i = quantumFrameOffset; i < nonSilentFramesToProcess; ++i)
             {
-                destP[i] = burk_fast_sine(phase);
+                // burk_fast_sine wants a phase in [-pi, pi]; ours is in [0, 2 pi)
+                destP[i] = static_cast<float>(bias[i] + amplitudes[i] * burk_fast_sine(phase > pi ? phase - 2.0 * pi : phase));
                 phase += phaseIncrements[i];
-                if (phase > pi)
-                    phase -= 0.5f * pi;
+                phase = wrapPhase(phase);
             }
             break;
             
