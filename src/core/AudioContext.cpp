@@ -42,8 +42,11 @@ struct PendingNodeConnection
     std::shared_ptr<AudioNode> source;
     int destIndex = 0;
     int srcIndex = 0;
+    bool wholeNode = false;  // disconnect every input and output of `destination`
 
     PendingNodeConnection() = default;
+    PendingNodeConnection(ConnectionOperationKind t, std::shared_ptr<AudioNode> d, std::shared_ptr<AudioNode> s_, int di, int si)
+    : type(t), destination(d), source(s_), destIndex(di), srcIndex(si) {}
     ~PendingNodeConnection() = default;
 };
 
@@ -344,7 +347,23 @@ void AudioContext::handlePreRenderTasks(ContextRenderLock & r)
                     // It takes effect in this quantum, in the order the calls were
                     // made, so that a disconnect followed by a connect ends connected.
 
-                    if (node_connection.source && node_connection.destination)
+                    if (node_connection.wholeNode)
+                    {
+                        // disconnect(node): everything into and out of the node
+                        for (int in = 0; in < node_connection.destination->numberOfInputs(); ++in)
+                        {
+                            auto input = node_connection.destination->input(in);
+                            if (input)
+                                AudioNodeInput::disconnectAll(gLock, input);
+                        }
+                        for (int out = 0; out < node_connection.destination->numberOfOutputs(); ++out)
+                        {
+                            auto output = node_connection.destination->output(out);
+                            if (output)
+                                AudioNodeOutput::disconnectAll(gLock, output);
+                        }
+                    }
+                    else if (node_connection.source && node_connection.destination)
                     {
                         //if (!node_connection.destination->disconnectionReady() || !node_connection.source->disconnectionReady())
                         //    requeued_connections.push_back(node_connection);
@@ -487,7 +506,11 @@ void AudioContext::disconnect(std::shared_ptr<AudioNode> node, int index)
         }
         return;
     }
-    m_internal->pendingNodeConnections.enqueue({ConnectionOperationKind::Disconnect, node, std::shared_ptr<AudioNode>(), index, 0});
+    PendingNodeConnection whole;
+    whole.type = ConnectionOperationKind::Disconnect;
+    whole.destination = node;
+    whole.wholeNode = true;
+    m_internal->pendingNodeConnections.enqueue(whole);
 }
 
 bool AudioContext::isConnected(std::shared_ptr<AudioNode> destination, std::shared_ptr<AudioNode> source)
