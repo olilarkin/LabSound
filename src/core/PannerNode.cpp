@@ -2,6 +2,7 @@
 // Copyright (C) 2010, Google Inc. All rights reserved.
 // Copyright (C) 2015+, The LabSound Authors. All rights reserved.
 
+#include <cfloat>
 #include "LabSound/core/PannerNode.h"
 
 #include "LabSound/core/AudioBus.h"
@@ -41,15 +42,15 @@ static char const * const s_panning_models[lab::PanningModel::_PanningModeCount 
     "None", "EqualPower", "HRTF", nullptr};
 
 static AudioParamDescriptor s_pDesc[] = {
-    {"orientationX", "OR X", 1.f,    -1.f,    1.f},
-    {"orientationY", "OR Y", 0.f,    -1.f,    1.f},
-    {"orientationZ", "OR Z", 0.f,    -1.f,    1.f},
+    {"orientationX", "OR X", 1.f,    -FLT_MAX,    FLT_MAX},
+    {"orientationY", "OR Y", 0.f,    -FLT_MAX,    FLT_MAX},
+    {"orientationZ", "OR Z", 0.f,    -FLT_MAX,    FLT_MAX},
     {"velocityX",    "VELX", 0.f, -1000.f, 1000.f},
     {"velocityY",    "VELY", 0.f, -1000.f, 1000.f},
     {"velocityZ",    "VELZ", 0.f, -1000.f, 1000.f},
-    {"positionX",    "POSX", 0.f,    -1.e6f,  1.e6f},
-    {"positionY",    "POSY", 0.f,    -1.e6f,  1.e6f},
-    {"positionZ",    "POSZ", 0.f,    -1.e6f,  1.e6f},
+    {"positionX",    "POSX", 0.f,    -FLT_MAX,  FLT_MAX},
+    {"positionY",    "POSY", 0.f,    -FLT_MAX,  FLT_MAX},
+    {"positionZ",    "POSZ", 0.f,    -FLT_MAX,  FLT_MAX},
     {"distanceGain", "DGAN", 1.0,     0.0,    1.0},
     {"coneGain",     "CGAN", 1.0,     0.0,    1.0},
     nullptr};

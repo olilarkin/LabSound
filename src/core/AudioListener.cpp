@@ -1,6 +1,7 @@
 // License: BSD 2 Clause
 // Copyright (C) 2018, The LabSound Authors. All rights reserved.
 
+#include <cfloat>
 #include "LabSound/core/AudioListener.h"
 
 namespace lab
@@ -8,18 +9,18 @@ namespace lab
 
 static AudioParamDescriptor s_dopplerFactorParam {"dopplerFactor", "DPLR",   1.f,     0.01f, 100.f};
 static AudioParamDescriptor s_speedOfSoundParam  {"speedOfSound",  "SPED", 343.f,     1.f, 10000.f};
-static AudioParamDescriptor s_forwardXParam      {"forwardX",      "FWDX",   0.f,    -1.f,     1.f};
-static AudioParamDescriptor s_forwardYParam      {"forwardY",      "FWDY",   0.f,    -1.f,     1.f};
-static AudioParamDescriptor s_forwardZParam      {"forwardZ",      "FWDZ",  -1.f,    -1.f,     1.f};
-static AudioParamDescriptor s_upXParam           {"upX",           "UP X",   0.f,    -1.f,     1.f};
-static AudioParamDescriptor s_upYParam           {"upY",           "UP Y",   1.f,    -1.f,     1.f};
-static AudioParamDescriptor s_upZParam           {"upZ",           "UP Z",   0.f,    -1.f,     1.f};
+static AudioParamDescriptor s_forwardXParam      {"forwardX",      "FWDX",   0.f,    -FLT_MAX,     FLT_MAX};
+static AudioParamDescriptor s_forwardYParam      {"forwardY",      "FWDY",   0.f,    -FLT_MAX,     FLT_MAX};
+static AudioParamDescriptor s_forwardZParam      {"forwardZ",      "FWDZ",  -1.f,    -FLT_MAX,     FLT_MAX};
+static AudioParamDescriptor s_upXParam           {"upX",           "UP X",   0.f,    -FLT_MAX,     FLT_MAX};
+static AudioParamDescriptor s_upYParam           {"upY",           "UP Y",   1.f,    -FLT_MAX,     FLT_MAX};
+static AudioParamDescriptor s_upZParam           {"upZ",           "UP Z",   0.f,    -FLT_MAX,     FLT_MAX};
 static AudioParamDescriptor s_velocityXParam     {"velocityX",     "VELX",   0.f, -1000.f,  1000.f};
 static AudioParamDescriptor s_velocityYParam     {"velocityY",     "VELY",   0.f, -1000.f,  1000.f};
 static AudioParamDescriptor s_velocityZParam     {"velocityZ",     "VELZ",   0.f, -1000.f,  1000.f};
-static AudioParamDescriptor s_positionXParam     {"positionX",     "POSX",   0.f,    -1.e6f,   1.e6f};
-static AudioParamDescriptor s_positionYParam     {"positionY",     "POSY",   0.f,    -1.e6f,   1.e6f};
-static AudioParamDescriptor s_positionZParam     {"positionZ",     "POSZ",   0.f,    -1.e6f,   1.e6f};
+static AudioParamDescriptor s_positionXParam     {"positionX",     "POSX",   0.f,    -FLT_MAX,   FLT_MAX};
+static AudioParamDescriptor s_positionYParam     {"positionY",     "POSY",   0.f,    -FLT_MAX,   FLT_MAX};
+static AudioParamDescriptor s_positionZParam     {"positionZ",     "POSZ",   0.f,    -FLT_MAX,   FLT_MAX};
 
 
 AudioListener::AudioListener()

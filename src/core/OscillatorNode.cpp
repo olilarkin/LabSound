@@ -52,10 +52,10 @@ static char const * const s_types[] = {
     "Triangle", "Custom", nullptr};
 
 static AudioParamDescriptor s_opDesc[] = {
-    {"frequency", "FREQ", 440.0,        0.0, 100000.0},
-    {"detune",    "DTUN",   0.0,    -4800.0,   4800.0},
+    {"frequency", "FREQ", 440.0,  -100000.0, 100000.0},
+    {"detune",    "DTUN",   0.0,  -153600.0, 153600.0},
     {"amplitude", "AMPL",   1.0,        0.0, 100000.0},
-    {"bias",      "BIAS",   0.0, -1000000.0, 100000.0},
+    {"bias",      "BIAS",   0.0, -1000000.0, 1000000.0},
     nullptr};
 
 static AudioSettingDescriptor s_osDesc[] = {

@@ -4,6 +4,7 @@
 
 /// @TODO allow for reversed playback
 
+#include <cfloat>
 #include "LabSound/core/SampledAudioNode.h"
 
 #include "LabSound/core/AudioContext.h"
@@ -75,8 +76,8 @@ namespace lab {
     };
 
     static AudioParamDescriptor s_saParams[] = {
-        {"playbackRate", "RATE",  1.0, 0.0, 1024.},
-        {"detune",       "DTUNE", 0.0, 0.0, 1200.},
+        {"playbackRate", "RATE",  1.0, -FLT_MAX, FLT_MAX},
+        {"detune",       "DTUNE", 0.0, -FLT_MAX, FLT_MAX},
         {"dopplerRate",  "DPLR",  1.0, 0.0, 1200.}, nullptr};
     static AudioSettingDescriptor s_saSettings[] = {
         {"sourceBus", "SBUS", SettingType::Bus}, nullptr};

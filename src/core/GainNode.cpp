@@ -2,6 +2,7 @@
 // Copyright (C) 2010, Google Inc. All rights reserved.
 // Copyright (C) 2015+, The LabSound Authors. All rights reserved.
 
+#include <cfloat>
 #include "LabSound/core/GainNode.h"
 #include "LabSound/core/AudioArray.h"
 #include "LabSound/core/AudioBus.h"
@@ -16,7 +17,7 @@
 namespace lab
 {
 
-static AudioParamDescriptor s_gainParams[] = {{"gain", "GAIN", 1.0, 0.0, 10000.0}, nullptr};
+static AudioParamDescriptor s_gainParams[] = {{"gain", "GAIN", 1.0, -FLT_MAX, FLT_MAX}, nullptr};
 AudioNodeDescriptor * GainNode::desc()
 {
     static AudioNodeDescriptor d {s_gainParams, nullptr, 1};

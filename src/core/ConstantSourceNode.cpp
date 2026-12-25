@@ -2,6 +2,7 @@
 // Copyright (C) 2010, Google Inc. All rights reserved.
 // Copyright (C) 2015+, The LabSound Authors. All rights reserved.
 
+#include <cfloat>
 #include "LabSound/core/ConstantSourceNode.h"
 #include "LabSound/core/AudioArray.h"
 #include "LabSound/core/AudioBus.h"
@@ -17,7 +18,7 @@ namespace lab
 {
 
 static AudioParamDescriptor s_constantFilterParams[] = {
-    {"offset", "OFFSET", 1, 0.0, 20000.0},
+    {"offset", "OFFSET", 1, -FLT_MAX, FLT_MAX},
     nullptr};
 AudioNodeDescriptor * ConstantSourceNode::desc()
 {

@@ -2,6 +2,7 @@
 // Copyright (C) 2011, Google Inc. All rights reserved.
 // Copyright (C) 2015+, The LabSound Authors. All rights reserved.
 
+#include <cfloat>
 #include "LabSound/core/BiquadFilterNode.h"
 #include "LabSound/core/AudioBus.h"
 #include "LabSound/core/AudioNodeInput.h"
@@ -22,10 +23,10 @@ static char const * const s_filter_types[FilterType::_FilterTypeCount + 1] = {
     nullptr};
 
 static AudioParamDescriptor s_bqParams[] = {
-    {"frequency", "FREQ", 350.0, 10.0, 22500.0},
-    {"Q", "Q   ", 1.0, 0.0001, 1000.0},
-    {"gain", "GAIN", 0.0, -40.0, 40.0},
-    {"detune", "DTUN", 0.0, -4800.0, 4800.0},
+    {"frequency", "FREQ", 350.0, 0.0, 100000.0},
+    {"Q", "Q   ", 1.0, -FLT_MAX, FLT_MAX},
+    {"gain", "GAIN", 0.0, -FLT_MAX, 1541.0},
+    {"detune", "DTUN", 0.0, -153600.0, 153600.0},
     nullptr};
 
 static AudioSettingDescriptor s_bqSettings[] = {
