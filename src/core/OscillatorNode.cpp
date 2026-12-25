@@ -271,7 +271,10 @@ void OscillatorNode::process_oscillator(ContextRenderLock & r, int bufferSize, i
             for (int i = quantumFrameOffset; i < nonSilentFramesToProcess; ++i)
             {
                 float amp = amplitudes[i];
-                destP[i] = static_cast<float>(bias[i] + amp - (amp / pi * phase));
+                // The spec's sawtooth is the odd function x(t) = t / pi on (-pi, pi):
+                // it starts at 0, rises to +1 at half a period, jumps to -1 and
+                // rises back to 0.
+                destP[i] = static_cast<float>(bias[i] + amp * (phase < pi ? phase / pi : phase / pi - 2.0));
                 phase += phaseIncrements[i];
                 phase = wrapPhase(phase);
             }
@@ -281,7 +284,8 @@ void OscillatorNode::process_oscillator(ContextRenderLock & r, int bufferSize, i
             for (int i = quantumFrameOffset; i < nonSilentFramesToProcess; ++i)
             {
                 float amp = amplitudes[i];
-                destP[i] = static_cast<float>(bias[i] - (amp / pi * phase));
+                // the mirror image of SAWTOOTH
+                destP[i] = static_cast<float>(bias[i] - amp * (phase < pi ? phase / pi : phase / pi - 2.0));
                 phase += phaseIncrements[i];
                 phase = wrapPhase(phase);
             }
