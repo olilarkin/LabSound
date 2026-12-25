@@ -2,6 +2,7 @@
 // Copyright (C) 2010, Google Inc. All rights reserved.
 // Copyright (C) 2015+, The LabSound Authors. All rights reserved.
 
+#include <stdexcept>
 #include "LabSound/core/AudioBus.h"
 #include "internal/Assertions.h"
 #include "internal/DenormalDisabler.h"
@@ -23,9 +24,13 @@ const unsigned MaxBusChannels = 32;
 AudioBus::AudioBus(int numberOfChannels, int length, bool allocate)
     : m_length(length)
 {
-    ASSERT(numberOfChannels <= MaxBusChannels);
-    if (numberOfChannels > MaxBusChannels)
-        return;
+    // NotSupportedError in the specification. (This used to return with no
+    // channels at all in a release build, leaving a bus whose channel(0) is out
+    // of bounds for whoever asked for it.)
+    if (numberOfChannels < 0 || numberOfChannels > MaxBusChannels)
+        throw std::out_of_range("AudioBus: the number of channels must be between 0 and 32");
+    if (length < 0)
+        throw std::out_of_range("AudioBus: the length must not be negative");
 
     for (int i = 0; i < numberOfChannels; ++i)
     {
