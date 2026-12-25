@@ -25,6 +25,11 @@ public:
     void setValueCurveAtTime(std::vector<float> & curve, double time, double duration);
     void cancelScheduledValues(double startTime);
 
+    // Setting the parameter's value directly is equivalent to
+    // setValueAtTime(value, currentTime). When events are scheduled the renderer
+    // inserts that event at the start of the next quantum it renders.
+    void setValueAtNextRender(float value);
+
     // hasValue is set to true if a valid timeline value is returned.
     // otherwise defaultValue is returned.
     float valueForContextTime(ContextRenderLock &, float defaultValue, bool & hasValue);
@@ -139,6 +144,9 @@ private:
     std::mutex m_eventsMutex;
 
     std::vector<ParamEvent> m_events;
+
+    bool m_hasPendingValue = false;
+    float m_pendingValue = 0;
 };
 
 }  // namespace lab

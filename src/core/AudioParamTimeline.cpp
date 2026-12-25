@@ -69,6 +69,19 @@ void AudioParamTimeline::setValueCurveAtTime(std::vector<float> & curve, double 
     insertEvent(ParamEvent(ParamEvent::SetValueCurve, 0, time, 0, duration, curve));
 }
 
+void AudioParamTimeline::setValueAtNextRender(float value)
+{
+    std::lock_guard<std::mutex> lock(m_eventsMutex);
+    if (m_events.empty())
+        return;  // nothing scheduled: the parameter's own value is all there is
+
+    m_pendingValue = value;
+    m_hasPendingValue = true;
+
+    // make room here so that the renderer's insert does not allocate
+    m_events.reserve(m_events.size() + 1);
+}
+
 static bool isValidNumber(double x)
 {
     return !std::isnan(x) && !std::isinf(x);
@@ -365,6 +378,20 @@ float AudioParamTimeline::valuesForTimeRangeImpl(
     // The caller holds m_eventsMutex.
     if (!values)
         return defaultValue;
+
+    if (m_hasPendingValue)
+    {
+        // The value was set directly since the last render: that is a
+        // setValueAtTime(value, now), which later events build on.
+        m_hasPendingValue = false;
+        if (!m_events.empty())
+        {
+            size_t at = 0;
+            while (at < m_events.size() && m_events[at].time() <= startTime)
+                ++at;
+            m_events.insert(m_events.begin() + at, ParamEvent(ParamEvent::SetValue, m_pendingValue, startTime, 0, 0, {}));
+        }
+    }
 
     float value = defaultValue;
 

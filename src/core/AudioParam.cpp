@@ -43,7 +43,13 @@ float AudioParam::value() const
 void AudioParam::setValue(float value)
 {
     if (!std::isnan(value) && !std::isinf(value))
+    {
         m_value = value;
+
+        // With automation scheduled, the timeline would overwrite m_value on the
+        // next render; let it know the value was set, so the set takes effect.
+        m_timeline.setValueAtNextRender(value);
+    }
 }
 
 float AudioParam::smoothedValue()
