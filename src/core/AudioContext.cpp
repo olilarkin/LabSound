@@ -776,6 +776,15 @@ void AudioContext::disconnectParam(std::shared_ptr<AudioParam> param, std::share
 
 void AudioContext::update()
 {
+    if (m_isOfflineContext)
+    {
+        // An offline context has no thread of its own: offlineRender() calls this
+        // once per quantum, and once more when it has finished.
+        if (m_internal->autoDispatchEvents)
+            dispatchEvents();
+        return;
+    }
+
     if (!m_isOfflineContext) { LOG_TRACE("Begin UpdateGraphThread"); }
 
     const float frameLengthInMilliseconds = (sampleRate() / (float) AudioNode::ProcessingSizeInFrames) / 1000.f;  // = ~0.345ms @ 44.1k/128

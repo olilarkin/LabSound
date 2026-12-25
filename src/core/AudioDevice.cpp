@@ -173,6 +173,11 @@ void AudioDestinationNode::offlineRender(AudioBus * dst, int framesToProcess)
 
         framesToProcess -= offlineRenderSizeQuantum;
     }
+
+    // deliver the events of the last quantum, then announce completion
+    _context->update();
+    if (_context->offlineRenderCompleteCallback)
+        _context->offlineRenderCompleteCallback();
 }
 
 void AudioDestinationNode::initialize()
