@@ -102,14 +102,23 @@ struct AudioContext::Internals
                 return;
         liveConnections.push_back({destination, param, source, destIndex, srcIndex});
 
+        // nodes that must be processed even when the graph does not reach them:
+        // scheduled sources, and analysers that are being fed
+        std::shared_ptr<AudioNode> unreached[2];
         if (source->isScheduledNode())
+            unreached[0] = source;
+        if (destination && dynamic_cast<AnalyserNode *>(destination.get()))
+            unreached[1] = destination;
+        for (auto & node : unreached)
         {
+            if (!node)
+                continue;
             bool known = false;
             for (auto & w : startedSources)
-                if (w.lock() == source)
+                if (w.lock() == node)
                     known = true;
             if (!known)
-                startedSources.push_back(source);
+                startedSources.push_back(node);
         }
     }
 
@@ -988,8 +997,12 @@ void AudioContext::processUnconnectedSources(ContextRenderLock & r, int framesTo
         {
             if (auto node = started[i].lock())
             {
+                // An AnalyserNode analyses its input whether or not its output is
+                // connected to anything.
                 const SchedulingState state = node->_self->_scheduler._playbackState;
-                if (state >= SchedulingState::SCHEDULED && state <= SchedulingState::STOPPING)
+                if (!node->isScheduledNode())
+                    sources.push_back(node);
+                else if (state >= SchedulingState::SCHEDULED && state <= SchedulingState::STOPPING)
                     sources.push_back(node);
                 ++i;
             }
