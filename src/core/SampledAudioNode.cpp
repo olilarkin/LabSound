@@ -588,11 +588,11 @@ namespace lab {
 
         /// @fixme these values should be per sample, not per quantum
         /// -or- they should be settings if they don't vary per sample
-        double basePitchRate = playbackRate()->value();
+        double basePitchRate = playbackRate()->finalValue(r);
 
         /// @fixme these values should be per sample, not per quantum
-        double totalRate = m_dopplerRate->value() * sampleRateFactor * basePitchRate;
-        totalRate *= pow(2, detune()->value() / 1200);
+        double totalRate = m_dopplerRate->finalValue(r) * sampleRateFactor * basePitchRate;
+        totalRate *= pow(2, detune()->finalValue(r) / 1200);
 
         // Sanity check the total rate.  It's very important that the resampler not get any bad rate values.
         totalRate = std::max(0.0, totalRate);
