@@ -149,6 +149,7 @@ ConvolverNode::ConvolverNode(AudioContext& ac)
 : AudioScheduledSourceNode(ac, *desc())
 {
     _swap_ready = false;
+    _contextSampleRate = ac.sampleRate();
 
     _normalize = setting("normalize");
     _normalize->setBool(true);
@@ -204,6 +205,14 @@ void ConvolverNode::setImpulse(std::shared_ptr<AudioBus> bus)
     const int channels = bus->numberOfChannels();
     if (channels != 1 && channels != 2 && channels != 4)
         throw std::invalid_argument("ConvolverNode: the impulse response must have 1, 2 or 4 channels");
+
+    // NotSupportedError in the specification: the response is convolved sample
+    // for sample, so one recorded at another rate would play at the wrong speed and
+    // pitch. Convert it first, with AudioBus::createBySampleRateConverting() or the
+    // MakeBusFromFile() overload that takes a target rate. (The rate is not known,
+    // and not checked, on a node made before its context had a destination.)
+    if (_contextSampleRate > 0 && bus->sampleRate() > 0 && bus->sampleRate() != _contextSampleRate)
+        throw std::invalid_argument("ConvolverNode: the impulse response must have the sample rate of the context");
 
     /// @TODO setImpulse should return a promise of some sort, TBD, and when _activateNewImpulse
     /// has run, the promise should be fulfilled.

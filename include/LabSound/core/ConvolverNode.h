@@ -87,6 +87,7 @@ protected:
     int _pendingImpulseChannels = 0;   // of _pending_kernels
     std::vector<ReverbKernel> _pending_kernels; // new kernels when an impulse has been computed
     bool _swap_ready;
+    float _contextSampleRate = 0;
     std::mutex _kernel_mutex;
 };
 

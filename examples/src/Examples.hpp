@@ -649,6 +649,9 @@ struct ex_microphone_reverb : public labsound_example
                         new AudioHardwareInputNode(ac, ac.destinationNode()->device()->sourceProvider()));
 
                 convolve.reset(new ConvolverNode(ac));
+                // the impulse response has to be at the context's sample rate
+                if (impulseResponseClip && impulseResponseClip->sampleRate() != ac.sampleRate())
+                    impulseResponseClip = AudioBus::createBySampleRateConverting(impulseResponseClip.get(), false, ac.sampleRate());
                 convolve->setImpulse(impulseResponseClip);
 
                 wetGain.reset(new GainNode(ac));
@@ -926,6 +929,9 @@ struct ex_convolution_reverb : public labsound_example
             ContextRenderLock r(&ac, "ex_convolution_reverb");
 
             convolve = std::make_shared<ConvolverNode>(ac);
+            // the impulse response has to be at the context's sample rate
+            if (impulseResponseClip && impulseResponseClip->sampleRate() != ac.sampleRate())
+                impulseResponseClip = AudioBus::createBySampleRateConverting(impulseResponseClip.get(), false, ac.sampleRate());
             convolve->setImpulse(impulseResponseClip);
 
             wetGain = std::make_shared<GainNode>(ac);
