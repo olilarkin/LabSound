@@ -146,27 +146,34 @@ bool AudioNodeScheduler::update(ContextRenderLock & r, int epoch_length, const c
 
         case SchedulingState::SCHEDULED:
             // start has been called, start looking for the start time
-            if (_startWhen <= _epoch)
+            if (_startWhen < _epoch + epoch_length)
             {
-                // exactly on start, or late, get going straight away
-                _renderOffset = 0;
-                _renderLength = epoch_length;
-                LOG_PLAYBACK_STATE_TRANSITION(node_name, _playbackState, SchedulingState::FADE_IN);
-                _playbackState = SchedulingState::FADE_IN;
-            }
-            else if (_startWhen < _epoch + epoch_length)
-            {
-                // start falls within the frame
-                _renderOffset = static_cast<int>(_startWhen - _epoch);
-                _renderLength = epoch_length - _renderOffset;
-                LOG_PLAYBACK_STATE_TRANSITION(node_name, _playbackState, SchedulingState::FADE_IN);
-                _playbackState = SchedulingState::FADE_IN;
-            }
+                // the start is in this quantum, or already in the past
+                const uint64_t quantumStart = _epoch;
+                const uint64_t quantumEnd = quantumStart + epoch_length;
+                const uint64_t begin = _startWhen > quantumStart ? _startWhen : quantumStart;
+                const uint64_t end = _stopWhen < quantumEnd ? _stopWhen : quantumEnd;
 
-            /// @TODO the case of a start and stop within one epoch needs to be special
-            /// cased, to fit this current architecture, there'd be a FADE_IN_OUT scheduling
-            /// state so that the envelope can be correctly applied.
-            // FADE_IN_OUT would transition to UNSCHEDULED.
+                if (end <= begin)
+                {
+                    // the stop time is at or before the start time: the node never plays
+                    _renderOffset = 0;
+                    _renderLength = 0;
+                    LOG_PLAYBACK_STATE_TRANSITION(node_name, _playbackState, SchedulingState::STOPPING);
+                    _playbackState = SchedulingState::STOPPING;
+                }
+                else
+                {
+                    _renderOffset = static_cast<int>(begin - quantumStart);
+                    _renderLength = static_cast<int>(end - begin);
+
+                    // a stop inside this same quantum ends playback here rather than
+                    // letting the node run on to the end of the quantum
+                    const SchedulingState next = (end < quantumEnd) ? SchedulingState::STOPPING : SchedulingState::FADE_IN;
+                    LOG_PLAYBACK_STATE_TRANSITION(node_name, _playbackState, next);
+                    _playbackState = next;
+                }
+            }
             break;
 
         case SchedulingState::FADE_IN:
