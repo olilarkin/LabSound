@@ -1166,7 +1166,7 @@ void AudioContext::debugTraverse(AudioNode * root)
 
             int connectionCount = in->numberOfConnections();
             for (int j = 0; j < connectionCount; ++j) {
-                if (auto destNode = in->connection(renderLock, i)) {
+                if (auto destNode = in->connection(renderLock, j)) {
                     if (destNode->sourceNode()->_self->color < color)
                     {
                         node_stack.push_back(destNode->sourceNode());
