@@ -194,6 +194,12 @@ void ConvolverNode::setImpulse(std::shared_ptr<AudioBus> bus)
     if (!bus)
         return; /// @TODO setting null should turn the convolver into a pass through?
 
+    // NotSupportedError in the specification: mono, stereo or 4-channel
+    // ("true stereo") responses only.
+    const int channels = bus->numberOfChannels();
+    if (channels != 1 && channels != 2 && channels != 4)
+        throw std::invalid_argument("ConvolverNode: the impulse response must have 1, 2 or 4 channels");
+
     /// @TODO setImpulse should return a promise of some sort, TBD, and when _activateNewImpulse
     /// has run, the promise should be fulfilled.
 
