@@ -85,7 +85,7 @@ public:
     // Returns true if smoothed value has already snapped exactly to value.
     bool smooth(ContextRenderLock &);
 
-    void resetSmoothedValue() { m_smoothedValue = m_value; }
+    void resetSmoothedValue() { m_smoothedValue = m_value.load(); }
     void setSmoothingConstant(double k) { m_smoothingConstant = k; }
 
     // Parameter automation. 
@@ -117,7 +117,7 @@ private:
     void calculateFinalValues(ContextRenderLock & r, float * values, int numberOfValues, bool sampleAccurate);
     void calculateTimelineValues(ContextRenderLock & r, float * values, int numberOfValues);
 
-    double m_value;
+    std::atomic<double> m_value;  // written by the render thread and by setValue(), read by both
 
     // Smoothing (de-zippering)
     double m_smoothedValue;

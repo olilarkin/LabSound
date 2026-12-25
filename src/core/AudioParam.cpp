@@ -213,7 +213,13 @@ void AudioParam::calculateTimelineValues(ContextRenderLock & r,
 
     // Note we're running control rate at the sample-rate.
     // Pass in the current value as default value.
-    m_value = m_timeline.valuesForTimeRange(startTime, endTime, static_cast<float>(m_value), values, numberOfValues, sampleRate, sampleRate);
+    m_timeline.valuesForTimeRange(startTime, endTime, static_cast<float>(m_value), values, numberOfValues, sampleRate, sampleRate);
+
+    // The value attribute reads the parameter's value at the start of the quantum
+    // being rendered ([[current value]] in the specification), not the one the
+    // automation will have reached by its end.
+    if (numberOfValues > 0)
+        m_value = values[0];
 }
 
 void AudioParam::connect(ContextGraphLock & g, std::shared_ptr<AudioParam> param, std::shared_ptr<AudioNodeOutput> output)
