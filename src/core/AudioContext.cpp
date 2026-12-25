@@ -760,12 +760,18 @@ double AudioContext::currentTime() const
 
 uint64_t AudioContext::currentSampleFrame() const
 {
-    return _destinationNode->getSamplingInfo().current_sample_frame;
+    auto dn = _destinationNode;
+    if (!dn)
+        return 0;
+    return dn->getSamplingInfo().current_sample_frame;
 }
 
 double AudioContext::predictedCurrentTime() const
 {
-    auto info = _destinationNode->getSamplingInfo();
+    auto dn = _destinationNode;
+    if (!dn)
+        return currentTime();
+    auto info = dn->getSamplingInfo();
     uint64_t t = info.current_sample_frame;
     double val = t / info.sampling_rate;
     auto t2 = std::chrono::high_resolution_clock::now();
@@ -795,7 +801,7 @@ void AudioContext::startOfflineRendering()
     if (!m_isOfflineContext)
         throw std::runtime_error("context was not constructed for offline rendering");
     
-    if (!_destinationNode && !_destinationNode->device())
+    if (!_destinationNode || !_destinationNode->device())
         return;
     
     _contextIsInitialized = 1;
@@ -804,7 +810,7 @@ void AudioContext::startOfflineRendering()
 
 void AudioContext::suspend()
 {
-    if (!_destinationNode && !_destinationNode->device())
+    if (!_destinationNode || !_destinationNode->device())
         return;
 
     _destinationNode->device()->stop();
@@ -813,7 +819,7 @@ void AudioContext::suspend()
 // if the context was suspended, resume the progression of time and processing in the audio context
 void AudioContext::resume()
 {
-    if (!_destinationNode && !_destinationNode->device())
+    if (!_destinationNode || !_destinationNode->device())
         return;
 
     _destinationNode->device()->start();
