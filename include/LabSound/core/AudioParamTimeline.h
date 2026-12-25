@@ -5,6 +5,7 @@
 #ifndef AudioParamTimeline_h
 #define AudioParamTimeline_h
 
+#include <atomic>
 #include "LabSound/core/AudioContext.h"
 #include <mutex>
 #include <vector>
@@ -42,7 +43,8 @@ public:
     float valuesForTimeRange(double startTime, double endTime, float defaultValue,
                              float * values, size_t numberOfValues, double sampleRate, double controlRate);
 
-    bool hasValues() { return m_events.size() > 0; }
+    // Read by the render thread without taking the events mutex.
+    bool hasValues() const { return m_eventCount.load(std::memory_order_relaxed) > 0; }
 
 private:
 
@@ -144,6 +146,7 @@ private:
     std::mutex m_eventsMutex;
 
     std::vector<ParamEvent> m_events;
+    std::atomic<int> m_eventCount{0};
 
     bool m_hasPendingValue = false;
     float m_pendingValue = 0;

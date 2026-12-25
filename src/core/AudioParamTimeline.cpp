@@ -153,6 +153,7 @@ void AudioParamTimeline::insertEvent(const ParamEvent & event)
     }
 
     m_events.insert(m_events.begin() + i, event);
+    m_eventCount = static_cast<int>(m_events.size());
 }
 
 void AudioParamTimeline::cancelScheduledValues(double startTime)
@@ -173,6 +174,7 @@ void AudioParamTimeline::cancelScheduledValues(double startTime)
             break;
         }
     }
+    m_eventCount = static_cast<int>(m_events.size());
 }
 
 float AudioParamTimeline::valueForContextTime(
@@ -390,6 +392,7 @@ float AudioParamTimeline::valuesForTimeRangeImpl(
             while (at < m_events.size() && m_events[at].time() <= startTime)
                 ++at;
             m_events.insert(m_events.begin() + at, ParamEvent(ParamEvent::SetValue, m_pendingValue, startTime, 0, 0, {}));
+            m_eventCount = static_cast<int>(m_events.size());
         }
     }
 
@@ -449,6 +452,15 @@ float AudioParamTimeline::valuesForTimeRangeImpl(
 
         value = valueAtTime(governing, t, value);
         values[i] = value;
+    }
+
+    // Events before the governing one can no longer affect the output. Drop them,
+    // so that the list does not grow, and is not re-scanned, for the lifetime of
+    // the parameter. (Erasing from the front does not allocate.)
+    if (governing > 0)
+    {
+        m_events.erase(m_events.begin(), m_events.begin() + governing);
+        m_eventCount = static_cast<int>(m_events.size());
     }
 
     return value;
