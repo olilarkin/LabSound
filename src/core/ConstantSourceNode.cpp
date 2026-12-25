@@ -30,7 +30,7 @@ ConstantSourceNode::ConstantSourceNode(AudioContext & ac)
 : AudioScheduledSourceNode(ac, *desc())
 , m_sampleAccurateOffsetValues(AudioNode::ProcessingSizeInFrames)
 {
-    addInput(std::unique_ptr<AudioNodeInput>(new AudioNodeInput(this)));
+    // A ConstantSourceNode is a source: it has no inputs.
     m_offset = param("offset");
     m_offset->setValue(1.0f);
     initialize();
