@@ -162,6 +162,11 @@ void AudioParamTimeline::insertEvent(const ParamEvent & event)
 void AudioParamTimeline::cancelScheduledValues(double startTime)
 {
     requireNonNegativeTime(startTime, "cancelScheduledValues: time must not be negative");
+
+    // A cancel time that has gone by is clamped to the current time: events in
+    // the past stay, so the value they left the parameter at stays too.
+    startTime = std::max(startTime, m_renderedTime.load(std::memory_order_relaxed));
+
     std::lock_guard<std::mutex> lock(m_eventsMutex);
 
     // Remove all events at or after startTime. A setValueCurve is removed as a
@@ -227,6 +232,8 @@ float AudioParamTimeline::valueForContextTime(
     if (!context)
         return defaultValue;
 
+    m_renderedTime.store(context->currentTime(), std::memory_order_relaxed);
+
     std::unique_lock<std::mutex> lock(m_eventsMutex, std::try_to_lock);
     if (!lock.owns_lock() || !m_events.size())
     {
@@ -267,6 +274,8 @@ float AudioParamTimeline::valuesForTimeRange(
     double sampleRate,
     double controlRate)
 {
+    m_renderedTime.store(startTime, std::memory_order_relaxed);
+
     if (!values)
         return defaultValue;
 

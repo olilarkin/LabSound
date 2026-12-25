@@ -165,6 +165,7 @@ private:
 
     std::vector<ParamEvent> m_events;
     std::atomic<int> m_eventCount{0};
+    std::atomic<double> m_renderedTime{0};  // the context time the timeline was last evaluated for
 
     bool m_hasPendingValue = false;
     float m_pendingValue = 0;
