@@ -244,8 +244,11 @@ bool AudioNodeScheduler::update(ContextRenderLock & r, int epoch_length, const c
             {
                 // scheduled stop has occured, so make sure stop doesn't immediately trigger again
                 _stopWhen = std::numeric_limits<uint64_t>::max();
-                LOG_PLAYBACK_STATE_TRANSITION(node_name, _playbackState, SchedulingState::UNSCHEDULED);
-                _playbackState = SchedulingState::UNSCHEDULED;
+                // A node that has been stopped has finished, like one that reached
+                // its own end; it used to go back to UNSCHEDULED, so hasFinished()
+                // never became true for it.
+                LOG_PLAYBACK_STATE_TRANSITION(node_name, _playbackState, SchedulingState::FINISHED);
+                _playbackState = SchedulingState::FINISHED;
                 if (_onEnded)
                     r.context()->enqueueEvent(_onEnded);
             }
