@@ -181,7 +181,14 @@ void RealtimeAnalyser::doFFTAnalysis()
     {
         std::complex<double> c(realP[i], imagP[i]);
         double scalarMagnitude = abs(c) * magnitudeScale;
-        destination[i] = float(k * destination[i] + (1 - k) * scalarMagnitude);
+        double smoothed = k * destination[i] + (1 - k) * scalarMagnitude;
+
+        // A NaN or infinity in the input would otherwise stay in the smoothed
+        // spectrum for ever (k * NaN is NaN); the specification resets it to 0.
+        if (!std::isfinite(smoothed))
+            smoothed = 0;
+
+        destination[i] = float(smoothed);
     }
 }
 
