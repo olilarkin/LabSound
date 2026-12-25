@@ -192,18 +192,10 @@ class HRTFDatabaseLoader
 {
 
 public:
+    // Each AudioContext owns a loader: the database is resampled to the context's
+    // sample rate, so it cannot be shared between contexts.
     // Both constructor and destructor must be called from the main thread.
-    // It's expected that the singletons will be accessed instead.
-    // @CBB the guts of the loader should be a private singleton, so that the loader can be constructed without a factory
     explicit HRTFDatabaseLoader(float sampleRate, const std::string & searchPath);
-
-    // Lazily creates the singleton HRTFDatabaseLoader (if not already created) and starts loading asynchronously (when created the first time).
-    // Returns the singleton HRTFDatabaseLoader.
-    // Must be called from the main thread.
-    static HRTFDatabaseLoader* MakeHRTFLoaderSingleton(float sampleRate, const std::string & searchPath);
-
-    // Returns the singleton HRTFDatabaseLoader.
-    static HRTFDatabaseLoader* loader() { return s_loader; }
 
     // Both constructor and destructor must be called from the main thread.
     ~HRTFDatabaseLoader();
@@ -221,10 +213,6 @@ public:
     // Called in asynchronous loading thread.
     void load();
 
-    // defaultHRTFDatabase() gives access to the loaded database.
-    // This can be called from any thread, but it is the callers responsibilty to call this while the context (and thus HRTFDatabaseLoader)
-    // is still alive.  Otherwise this will return 0.
-    static HRTFDatabase * defaultHRTFDatabase();
 
         // If it hasn't already been loaded, creates a new thread and initiates asynchronous loading of the default database.
     // This must be called from the main thread.
@@ -234,7 +222,6 @@ private:
     static void databaseLoaderEntry(HRTFDatabaseLoader * threadData);
 
 
-    static HRTFDatabaseLoader* s_loader;  // convenience pointer, owned elsewhere
     std::unique_ptr<HRTFDatabase> m_hrtfDatabase;
 
     // Holding a m_threadLock is required when accessing m_databaseLoaderThread.

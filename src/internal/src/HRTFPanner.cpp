@@ -8,6 +8,8 @@
 #include "LabSound/core/Macros.h"
 #include "LabSound/extended/AudioFileReader.h"
 #include "internal/Assertions.h"
+#include "LabSound/core/AudioContext.h"
+#include "LabSound/extended/AudioContextLock.h"
 #include "internal/HRTFDatabase.h"
 #include "internal/Biquad.h"
 #include "internal/FFTConvolver.h"
@@ -114,39 +116,11 @@ void HRTFDatabase::getKernelsFromAzimuthElevation(double azimuthBlend,
 
 
 
-// Singleton
-HRTFDatabaseLoader* HRTFDatabaseLoader::s_loader;
-
-HRTFDatabaseLoader* HRTFDatabaseLoader::MakeHRTFLoaderSingleton(float sampleRate, const std::string & searchPath)
-{
-    //if (!s_loader)
-    //{
-    //    s_loader = new HRTFDatabaseLoader(sampleRate, searchPath);
-    //    s_loader->loadAsynchronously();
-    //}
-    if (!s_loader)
-    {
-        s_loader = new HRTFDatabaseLoader(sampleRate, searchPath);
-        // s_loader->loadAsynchronously();
-    }
-    if (s_loader && (!s_loader->database() || !s_loader->database()->files_found_and_loaded()))
-    {
-        s_loader = new HRTFDatabaseLoader(sampleRate, searchPath);
-    }
-    // if (s_loader && s_loader->database() && (s_loader->searchPath != searchPath ) )
-    //{
-    //     s_loader = new HRTFDatabaseLoader(sampleRate, searchPath);
-    // }
-
-    return s_loader;
-}
-
 HRTFDatabaseLoader::HRTFDatabaseLoader(float sampleRate, const std::string & searchPath)
     : m_loading(false)
     , m_databaseSampleRate(sampleRate)
     , searchPath(searchPath)
 {
-    s_loader = this;
 }
 
 HRTFDatabaseLoader::~HRTFDatabaseLoader()
@@ -156,10 +130,6 @@ HRTFDatabaseLoader::~HRTFDatabaseLoader()
     if (m_databaseLoaderThread.joinable()) m_databaseLoaderThread.join();
 
     m_hrtfDatabase.reset();
-
-    ASSERT(this == s_loader);
-
-    //s_loader = nullptr; //.reset(db) creates new loader before calling this destructor
 }
 
 // Asynchronously load the database in this thread.
@@ -208,11 +178,6 @@ void HRTFDatabaseLoader::waitForLoaderThreadCompletion()
     }
 }
 
-HRTFDatabase * HRTFDatabaseLoader::defaultHRTFDatabase()
-{
-    if (!s_loader) return nullptr;
-    return s_loader->database();
-}
 
 
 // The range of elevations for the IRCAM impulse responses varies depending on azimuth, but the minimum elevation appears to always be -45.
@@ -627,14 +592,13 @@ void HRTFPanner::reset()
     m_delayLineR.reset();
 }
 
-int HRTFPanner::calculateDesiredAzimuthIndexAndBlend(double azimuth, double & azimuthBlend)
+int HRTFPanner::calculateDesiredAzimuthIndexAndBlend(HRTFDatabase * database, double azimuth, double & azimuthBlend)
 {
     // Convert the azimuth angle from the range -180 -> +180 into the range 0 -> 360.
     // The azimuth index may then be calculated from this positive value.
     if (azimuth < 0)
         azimuth += 360.0;
 
-    HRTFDatabase * database = HRTFDatabaseLoader::defaultHRTFDatabase();
     ASSERT(database);
 
     int numberOfAzimuths = database->numberOfAzimuths();
@@ -673,8 +637,10 @@ void HRTFPanner::pan(ContextRenderLock & r,
     }
 
     // This code only runs as long as the context is alive and after database has been loaded.
-    HRTFDatabase * database = HRTFDatabaseLoader::defaultHRTFDatabase();
-    ASSERT(database);
+    // The database belongs to the context that is rendering: contexts at different
+    // sample rates need different ones.
+    auto loader = r.context() ? r.context()->hrtfDatabaseLoader() : nullptr;
+    HRTFDatabase * database = loader ? loader->database() : nullptr;
 
     if (!database)
     {
@@ -706,7 +672,7 @@ void HRTFPanner::pan(ContextRenderLock & r,
     float * destinationR = outputBus.channelByType(Channel::Right)->mutableData();
 
     double azimuthBlend;
-    int desiredAzimuthIndex = calculateDesiredAzimuthIndexAndBlend(azimuth, azimuthBlend);
+    int desiredAzimuthIndex = calculateDesiredAzimuthIndexAndBlend(database, azimuth, azimuthBlend);
 
     // Initially snap azimuth and elevation values to first values encountered.
     if (m_azimuthIndex1 == UninitializedAzimuth)

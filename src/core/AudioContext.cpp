@@ -248,24 +248,24 @@ AudioContext::~AudioContext()
 
 bool AudioContext::loadHrtfDatabase(const std::string & searchPath)
 {
-    //auto db = new HRTFDatabaseLoader(sampleRate(), searchPath);
-    //m_internal->hrtfDatabaseLoader.reset(db);
-    //db->loadAsynchronously();
-    //db->waitForLoaderThreadCompletion();
-    //return db->database()->numberOfElevations() > 0 && db->database()->numberOfAzimuths() > 0;
-    bool loaded = true;
-    auto db = HRTFDatabaseLoader::MakeHRTFLoaderSingleton(sampleRate(), searchPath);
-    // auto db = new HRTFDatabaseLoader(sampleRate(), searchPath);
-    if (!db->database() || !db->database()->files_found_and_loaded())
-    {
-        m_internal->hrtfDatabaseLoader.reset(db);
-        db->loadAsynchronously();
-        db->waitForLoaderThreadCompletion();
-        printf("db files found and loaded %d", db->database()->files_found_and_loaded() ? 1 : 0);
-        printf("num elevs %d num az %d\n", db->database()->numberOfElevations(), db->database()->numberOfAzimuths());
-        loaded = db->database()->files_found_and_loaded();
-        loaded = loaded && db->database()->numberOfElevations() > 0 && db->database()->numberOfAzimuths() > 0;
-    }
+    // already loaded for this context
+    auto current = m_internal->hrtfDatabaseLoader;
+    if (current && current->database() && current->database()->files_found_and_loaded())
+        return true;
+
+    // The loader belongs to this context. (It used to be a process-wide singleton
+    // that the first context owned: the next context was handed a dangling
+    // pointer once that one had gone, and a database at the wrong sample rate
+    // while it was still there.) Panner nodes read the context's loader on the
+    // render thread, so it is only replaced when there was none or it had failed.
+    auto db = std::make_shared<HRTFDatabaseLoader>(sampleRate(), searchPath);
+    db->loadAsynchronously();
+    db->waitForLoaderThreadCompletion();
+
+    bool loaded = db->database() && db->database()->files_found_and_loaded();
+    loaded = loaded && db->database()->numberOfElevations() > 0 && db->database()->numberOfAzimuths() > 0;
+
+    m_internal->hrtfDatabaseLoader = db;
     return loaded;
 }
 
