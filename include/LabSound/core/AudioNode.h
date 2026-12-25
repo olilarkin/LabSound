@@ -90,6 +90,7 @@ protected:
         std::vector<std::shared_ptr<AudioSetting>> _settings;
 
         int m_channelCount{ 0 };
+        int m_maxChannelCount{ 32 };  // the destination node: what its device has
 
         ChannelCountMode m_channelCountMode{ ChannelCountMode::Max };
         ChannelInterpretation m_channelInterpretation{ ChannelInterpretation::Speakers };

@@ -116,6 +116,8 @@ AudioDestinationNode::AudioDestinationNode(
 
     // Node-specific default mixing rules.
     _self->m_channelCount = (int) device->getOutputConfig().desired_channels;
+    if (_self->m_channelCount > 0)
+        _self->m_maxChannelCount = _self->m_channelCount;
     _self->m_channelCountMode = ChannelCountMode::Explicit;
     _self->m_channelInterpretation = ChannelInterpretation::Speakers;
 

@@ -498,6 +498,11 @@ void AudioNode::setChannelCount(ContextGraphLock & g, int channelCount)
     if (channelCount < 1 || channelCount > 32)
         throw std::out_of_range("channelCount must be between 1 and 32");
 
+    // IndexSizeError in the specification: a destination node cannot be given
+    // more channels than its device has (maxChannelCount).
+    if (channelCount > _self->m_maxChannelCount)
+        throw std::out_of_range("channelCount is greater than the maximum channel count of the node");
+
     if (_self->m_channelCount != channelCount)
     {
         _self->m_channelCount = channelCount;
