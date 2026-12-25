@@ -371,11 +371,15 @@ AudioNode::AudioNode(AudioContext & ac, AudioNodeDescriptor const & desc)
         }
     }
     
-    _self->m_channelCount = desc.initialChannelCount;
-    if (_self->m_channelCount > 0) {
+    if (desc.initialChannelCount > 0) {
         addOutput(std::unique_ptr<AudioNodeOutput>(
-                    new AudioNodeOutput(this, _self->m_channelCount)));
+                    new AudioNodeOutput(this, desc.initialChannelCount)));
     }
+
+    // channelCount is a property of the node's inputs, and is unrelated to how
+    // many channels its output starts with. Its default is 2; the nodes that
+    // differ (destination, panners, merger, splitter, ...) set their own.
+    _self->m_channelCount = 2;
 }
 
 AudioNode::~AudioNode()

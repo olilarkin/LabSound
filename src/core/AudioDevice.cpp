@@ -110,6 +110,7 @@ AudioDestinationNode::AudioDestinationNode(
     addInput(std::make_unique<AudioNodeInput>(this));
 
     // Node-specific default mixing rules.
+    _self->m_channelCount = (int) device->getOutputConfig().desired_channels;
     _self->m_channelCountMode = ChannelCountMode::Explicit;
     _self->m_channelInterpretation = ChannelInterpretation::Speakers;
 
