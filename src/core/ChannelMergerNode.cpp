@@ -26,6 +26,13 @@ ChannelMergerNode::ChannelMergerNode(AudioContext & ac, int numberOfInputs_)
 : AudioNode(ac, *desc())
 , m_desiredNumberOfOutputChannels(numberOfInputs_)
 {
+    // Each input is mono: channelCount 1, channelCountMode explicit. A stereo
+    // (or wider) connection is down-mixed to mono before it is merged, rather
+    // than having everything but its first channel dropped.
+    _self->m_channelCount = 1;
+    _self->m_channelCountMode = ChannelCountMode::Explicit;
+    _self->m_channelInterpretation = ChannelInterpretation::Speakers;
+
     addInputs(numberOfInputs_);
     initialize();
 }
