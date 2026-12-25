@@ -119,6 +119,12 @@ ConvolverNode::ConvolverNode(AudioContext& ac)
 
     addInput(std::unique_ptr<AudioNodeInput>(new AudioNodeInput(this)));
 
+    // channelCount 2, clamped-max, as in the spec: input wider than stereo is
+    // down-mixed.
+    _self->m_channelCount = 2;
+    _self->m_channelCountMode = ChannelCountMode::ClampedMax;
+    _self->m_channelInterpretation = ChannelInterpretation::Speakers;
+
     lab::sp_create(&_sp);
 
     _impulseResponseClip->setValueChanged([this]() {
