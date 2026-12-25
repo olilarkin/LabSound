@@ -224,85 +224,60 @@ void RealtimeAnalyser::getByteFrequencyData(std::vector<uint8_t> & destinationAr
 
     doFFTAnalysis();
 
-    size_t len = destinationArray.size();
-    uint8_t * dest = &destinationArray[0];
-    std::vector<uint8_t> result;
-    if (destinationArray.size() == frequencyBinCount())
-        resample = false;
-    else
-    {
-        if (resample) {
-            len = frequencyBinCount();
-            result.resize(len);
-            dest = &result[0];
-        }
-    }
-
-    // Convert from linear magnitude to unsigned-byte decibels.
-    size_t sourceLength = magnitudeBuffer().size();
+    // Convert every bin from linear magnitude to unsigned-byte decibels: the range
+    // m_minDecibels to m_maxDecibels is scaled to 0 .. UCHAR_MAX.
+    const size_t binCount = magnitudeBuffer().size();
     const double rangeScaleFactor = m_maxDecibels == m_minDecibels ? 1 : 1 / (m_maxDecibels - m_minDecibels);
     const double minDecibels = m_minDecibels;
-
     const float * source = magnitudeBuffer().data();
-    for (size_t i = 0; i < len; ++i)
-    {
-        float linearValue = source[i];
-        double dbMag = !linearValue ? minDecibels : AudioUtilities::linearToDecibels(linearValue);
 
-        // The range m_minDecibels to m_maxDecibels will be scaled to byte values from 0 to UCHAR_MAX.
+    auto byteValue = [&](size_t bin) -> uint8_t
+    {
+        const float linearValue = source[bin];
+        const double dbMag = !linearValue ? minDecibels : AudioUtilities::linearToDecibels(linearValue);
         double scaledValue = UCHAR_MAX * (dbMag - minDecibels) * rangeScaleFactor;
 
         // Clip to valid range.
-        if (scaledValue < 0)
+        if (!(scaledValue > 0))
             scaledValue = 0;
         if (scaledValue > UCHAR_MAX)
             scaledValue = UCHAR_MAX;
+        return static_cast<uint8_t>(scaledValue);
+    };
 
-        dest[i] = static_cast<unsigned char>(scaledValue);
-    }
-    if (!resample)
+    const size_t dst_size = destinationArray.size();
+
+    if (!resample || dst_size == binCount)
+    {
+        // One byte per bin. If the array is shorter the excess bins are dropped; if
+        // it is longer the excess elements are left alone.
+        const size_t len = std::min(dst_size, binCount);
+        for (size_t i = 0; i < len; ++i)
+            destinationArray[i] = byteValue(i);
         return;
+    }
 
-    uint8_t * normalized_data = dest;
-    dest = &destinationArray[0];
-
-    size_t src_size = frequencyBinCount();
-    size_t dst_size = destinationArray.size();
-
-    if (dst_size > src_size)
+    // LabSound extension: fit all the bins into an array of another size.
+    if (dst_size > binCount)
     {
         // upsample via linear interpolation
-        size_t steps = dst_size;
-        float u_step = 1.f / static_cast<float>(steps);
-        float u = 0;
-        for (size_t step = 0; step < steps; ++step, u += u_step)
+        for (size_t step = 0; step < dst_size; ++step)
         {
-            float t = u * src_size;
-            size_t u0 = static_cast<size_t>(t);
-            t = t - static_cast<float>(u0);
-            dest[step] = static_cast<uint8_t>(normalized_data[u0] * t + normalized_data[u0 + 1] * (1.f - t));
+            const double position = binCount > 1 ? static_cast<double>(step) * (binCount - 1) / static_cast<double>(dst_size - 1) : 0.0;
+            const size_t u0 = std::min(static_cast<size_t>(position), binCount - 1);
+            const size_t u1 = std::min(u0 + 1, binCount - 1);
+            const double t = position - static_cast<double>(u0);
+            destinationArray[step] = static_cast<uint8_t>(byteValue(u0) * (1.0 - t) + byteValue(u1) * t + 0.5);
         }
     }
     else
     {
-        // down sample by taking the max of accumulated bins, stepped across using Bresenham.
-        // @cbb a convolution like lanczos would be better if the bins are to be treated as splines
-        float d_src = static_cast<float>(src_size);
-        float d_dst = static_cast<float>(dst_size);
-        float d_err = d_dst / d_src;
-        memset(&dest[0], 0, dst_size);
-        size_t u = 0;
-        float error = 0;
-        for (size_t step = 0; step < src_size - 1 && u < dst_size; ++step)
+        // down sample by taking the max of the bins that fall on each element
+        std::fill(destinationArray.begin(), destinationArray.end(), uint8_t(0));
+        for (size_t bin = 0; bin < binCount; ++bin)
         {
-            dest[u] = std::max(dest[u], normalized_data[step]);
-            error += d_err;
-            if (error > 0.5f)
-            {
-                ++u;
-                error -= 1.f;
-            }
-            ASSERT(u < src_size);
+            const size_t u = std::min(bin * dst_size / binCount, dst_size - 1);
+            destinationArray[u] = std::max(destinationArray[u], byteValue(bin));
         }
     }
 }
