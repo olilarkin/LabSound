@@ -80,12 +80,77 @@ public:
         }
 
         checkForDirtyCoefficients(r);
+
+        if (m_hasSampleAccurateValues && framesToProcess <= AudioNode::ProcessingSizeInFrames)
+        {
+            // The parameters are a-rate: with automation, or a signal connected to
+            // one of them, the coefficients are worked out for every sample frame.
+            // (A parameter set to k-rate yields one value for the whole quantum.)
+            float frequency[AudioNode::ProcessingSizeInFrames];
+            float q[AudioNode::ProcessingSizeInFrames];
+            float gain[AudioNode::ProcessingSizeInFrames];
+            float detune[AudioNode::ProcessingSizeInFrames];
+            sampleAccurateValues(r, m_frequency, frequency, framesToProcess);
+            sampleAccurateValues(r, m_q, q, framesToProcess);
+            sampleAccurateValues(r, m_gain, gain, framesToProcess);
+            sampleAccurateValues(r, m_detune, detune, framesToProcess);
+
+            const double nyquist = r.context()->sampleRate() * 0.5;
+            bool first = true;
+            for (int i = 0; i < framesToProcess; ++i)
+            {
+                // only redo the trigonometry when something has moved
+                if (first || frequency[i] != frequency[i - 1] || q[i] != q[i - 1] || gain[i] != gain[i - 1] || detune[i] != detune[i - 1])
+                {
+                    double normalizedFrequency = frequency[i] / nyquist;
+                    if (detune[i])
+                        normalizedFrequency *= std::pow(2.0, detune[i] / 1200.0);
+                    setFilterParams(normalizedFrequency, q[i], gain[i]);
+                    first = false;
+                }
+
+                for (int ch = 0; ch < numberOfChannels; ++ch)
+                    m_filters[ch]->process(sourceBus->channel(ch)->data() + i, destinationBus->channel(ch)->mutableData() + i, 1);
+            }
+            return;
+        }
+
         updateCoefficientsIfNecessary(r, true, false);
 
         for (int ch = 0; ch < numberOfChannels; ++ch)
         {
             m_filters[ch]->process(sourceBus->channel(ch)->data(), destinationBus->channel(ch)->mutableData(), framesToProcess);
         }
+    }
+
+    static void sampleAccurateValues(ContextRenderLock & r, std::shared_ptr<AudioParam> & param, float * values, int count)
+    {
+        if (param->hasSampleAccurateValues())
+            param->calculateSampleAccurateValues(r, values, count);
+        else
+            std::fill(values, values + count, param->value());
+    }
+
+    // Configure all biquad filters with the filter parameters for the current type of filter.
+    void setFilterParams(double normalizedFrequency, double q_val, double gain)
+    {
+        // clang-format off
+        for (auto& filter : m_filters)
+        {
+            switch (m_type->valueUint32())
+            {
+                case FilterType::LOWPASS:   filter->setLowpassParams(normalizedFrequency, q_val);       break;
+                case FilterType::HIGHPASS:  filter->setHighpassParams(normalizedFrequency, q_val);      break;
+                case FilterType::BANDPASS:  filter->setBandpassParams(normalizedFrequency, q_val);      break;
+                case FilterType::LOWSHELF:  filter->setLowShelfParams(normalizedFrequency, gain);       break;
+                case FilterType::HIGHSHELF: filter->setHighShelfParams(normalizedFrequency, gain);      break;
+                case FilterType::PEAKING:   filter->setPeakingParams(normalizedFrequency, q_val, gain); break;
+                case FilterType::NOTCH:     filter->setNotchParams(normalizedFrequency, q_val);         break;
+                case FilterType::ALLPASS:   filter->setAllpassParams(normalizedFrequency, q_val);        break;
+                default: break;
+            }
+        }
+        // clang-format on
     }
 
     virtual void reset() override {}
@@ -183,24 +248,7 @@ public:
                 normalizedFrequency *= std::pow(2.0, detune / 1200.0);
             }
 
-            // Configure all biquad filters with the new filter parameters for the appropriate type of filter.
-            // clang-format off
-            for (auto& filter : m_filters)
-            {
-                switch (m_type->valueUint32())
-                {
-                    case FilterType::LOWPASS:   filter->setLowpassParams(normalizedFrequency, q_val);       break;
-                    case FilterType::HIGHPASS:  filter->setHighpassParams(normalizedFrequency, q_val);      break;
-                    case FilterType::BANDPASS:  filter->setBandpassParams(normalizedFrequency, q_val);      break;
-                    case FilterType::LOWSHELF:  filter->setLowShelfParams(normalizedFrequency, gain);       break;
-                    case FilterType::HIGHSHELF: filter->setHighShelfParams(normalizedFrequency, gain);      break;
-                    case FilterType::PEAKING:   filter->setPeakingParams(normalizedFrequency, q_val, gain); break;
-                    case FilterType::NOTCH:     filter->setNotchParams(normalizedFrequency, q_val);         break;
-                    case FilterType::ALLPASS:   filter->setAllpassParams(normalizedFrequency, q_val);        break;
-                    default: break;
-                }
-            }
-            // clang-format on
+            setFilterParams(normalizedFrequency, q_val, gain);
         }
     }
 
