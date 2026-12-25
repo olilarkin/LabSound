@@ -281,9 +281,10 @@ float AudioParamTimeline::valueAtTime(int governingIndex, double t, float previo
             {
                 // The curve plays out first; the ramp then starts from the end of the
                 // curve, as if setValueAtTime(V[N-1], T0 + Td) had been called.
-                const double curveEnd = event->time() + event->duration();
+                const double curveStart = event->hasStart() ? event->startTime() : event->time();
+                const double curveEnd = curveStart + event->duration();
                 if (t < curveEnd)
-                    return valueCurveAt(event->curve(), event->time(), event->duration(), t);
+                    return valueCurveAt(event->curve(), curveStart, event->duration(), t);
                 t0 = curveEnd;
                 v0 = event->curve().empty() ? previousValue : event->curve().back();
                 break;
@@ -344,7 +345,7 @@ float AudioParamTimeline::valueAtTime(int governingIndex, double t, float previo
         }
 
         case ParamEvent::SetValueCurve:
-            return valueCurveAt(event->curve(), event->time(), event->duration(), t);
+            return valueCurveAt(event->curve(), event->hasStart() ? event->startTime() : event->time(), event->duration(), t);
 
         default:
             // SetValue, or a ramp that has reached its end value.
@@ -392,6 +393,15 @@ float AudioParamTimeline::valuesForTimeRangeImpl(
         {
             ++governing;
             ParamEvent & entered = m_events[governing];
+
+            if (entered.type() == ParamEvent::SetValueCurve && !entered.hasStart())
+            {
+                // A curve scheduled to start in the past starts now instead: its start
+                // time is clamped to the current time, so the whole curve is played
+                // rather than joined part-way through.
+                const bool startsInThePast = entered.time() < startTime - tolerance;
+                entered.setStart(startsInThePast ? startTime : entered.time(), value);
+            }
 
             if (entered.type() == ParamEvent::SetTarget && !entered.hasStart())
             {
