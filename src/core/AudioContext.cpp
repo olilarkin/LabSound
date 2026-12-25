@@ -443,10 +443,10 @@ void AudioContext::connect(std::shared_ptr<AudioNode> destination, std::shared_p
         throw std::runtime_error("Cannot connect to null destination");
     if (!source)
         throw std::runtime_error("Cannot connect from null source");
-    if (srcIdx > source->numberOfOutputs())
-        throw std::out_of_range("Output index greater than available outputs");
-    if (destIdx > destination->numberOfInputs())
-        throw std::out_of_range("Input index greater than available inputs");
+    if (srcIdx < 0 || srcIdx >= source->numberOfOutputs())
+        throw std::out_of_range("Output index out of range");
+    if (destIdx < 0 || destIdx >= destination->numberOfInputs())
+        throw std::out_of_range("Input index out of range");
     if (m_isOfflineContext)
     {
         // Offline contexts have no realtime render thread while control code runs; the async pending
@@ -466,10 +466,11 @@ void AudioContext::disconnect(std::shared_ptr<AudioNode> destination, std::share
 {
     if (!destination && !source)
         return;
-    if (source && srcIdx > source->numberOfOutputs())
-        throw std::out_of_range("Output index greater than available outputs");
-    if (destination && destIdx > destination->numberOfInputs())
-        throw std::out_of_range("Input index greater than available inputs");
+    // The indices only select a connection when both ends are given.
+    if (source && destination && (srcIdx < 0 || srcIdx >= source->numberOfOutputs()))
+        throw std::out_of_range("Output index out of range");
+    if (source && destination && (destIdx < 0 || destIdx >= destination->numberOfInputs()))
+        throw std::out_of_range("Input index out of range");
     if (m_isOfflineContext)
     {
         // See connect(); this also skips the two-phase FinishDisconnect fade (a realtime anti-click
