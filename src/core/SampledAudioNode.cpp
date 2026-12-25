@@ -393,6 +393,14 @@ namespace lab {
 
         // silence the outputs if there's nothing to play.
         if (_internals->scheduled.empty()) {
+            // A source that is not playing outputs a single channel of silence. Left
+            // at the channel count of the last buffer it would keep a "max" input
+            // downstream up-mixed for a buffer that is no longer there.
+            if (dstBus->numberOfChannels() != 1)
+            {
+                output(0)->setNumberOfChannels(r, 1);
+                output(0)->bus(r)->zero();
+            }
             if (diagnosing_silence)
                 ac->diagnosed_silence("SampledAudioNode::process no schedule_count");
             return;
