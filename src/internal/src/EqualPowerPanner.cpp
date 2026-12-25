@@ -115,8 +115,12 @@ void EqualPowerPanner::pan(ContextRenderLock & r,
     double gainL = m_gainL;
     double gainR = m_gainR;
 
-    // Get local copy of smoothing constant.
-    const double SmoothingConstant = m_smoothingConstant;
+    // The azimuth is computed once per quantum, but the specification treats the
+    // positions as a-rate. Move linearly from the previous quantum's gains to this
+    // one's across the quantum, arriving exactly at the end. This replaces a 50 ms
+    // exponential de-zipper, which lagged behind the source and never arrived.
+    const double stepL = framesToProcess > 0 ? (desiredGainL - gainL) / framesToProcess : 0;
+    const double stepR = framesToProcess > 0 ? (desiredGainR - gainR) / framesToProcess : 0;
 
     int n = framesToProcess;
 
@@ -125,8 +129,8 @@ void EqualPowerPanner::pan(ContextRenderLock & r,
         while (n--)
         {
             float inputL = *sourceL++;
-            gainL += (desiredGainL - gainL) * SmoothingConstant;
-            gainR += (desiredGainR - gainR) * SmoothingConstant;
+            gainL += stepL;
+            gainR += stepR;
             *destinationL++ = static_cast<float>(inputL * gainL);
             *destinationR++ = static_cast<float>(inputL * gainR);
         }
@@ -139,8 +143,8 @@ void EqualPowerPanner::pan(ContextRenderLock & r,
             {
                 float inputL = *sourceL++;
                 float inputR = *sourceR++;
-                gainL += (desiredGainL - gainL) * SmoothingConstant;
-                gainR += (desiredGainR - gainR) * SmoothingConstant;
+                gainL += stepL;
+                gainR += stepR;
                 *destinationL++ = static_cast<float>(inputL + inputR * gainL);
                 *destinationR++ = static_cast<float>(inputR * gainR);
             }
@@ -151,16 +155,16 @@ void EqualPowerPanner::pan(ContextRenderLock & r,
             {
                 float inputL = *sourceL++;
                 float inputR = *sourceR++;
-                gainL += (desiredGainL - gainL) * SmoothingConstant;
-                gainR += (desiredGainR - gainR) * SmoothingConstant;
+                gainL += stepL;
+                gainR += stepR;
                 *destinationL++ = static_cast<float>(inputL * gainL);
                 *destinationR++ = static_cast<float>(inputR + inputL * gainR);
             }
         }
     }
 
-    m_gainL = gainL;
-    m_gainR = gainR;
+    m_gainL = desiredGainL;
+    m_gainR = desiredGainR;
 }
 
 }  // namespace lab

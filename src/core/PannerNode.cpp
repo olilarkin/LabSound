@@ -288,8 +288,28 @@ void PannerNode::process(ContextRenderLock & r, int bufferSize)
     if (m_lastGain == -1.f)
         m_lastGain = totalGain;
 
-    // Apply gain in-place with de-zippering.
-    destination->copyWithGainFrom(*destination, &m_lastGain, totalGain);
+    // Apply the gain in place. It is computed once per quantum; move linearly from
+    // the previous quantum's gain across this quantum and arrive exactly at its
+    // end, rather than chasing it with an exponential de-zipper.
+    if (bufferSize > 0 && bufferSize <= AudioNode::ProcessingSizeInFrames)
+    {
+        float gainValues[AudioNode::ProcessingSizeInFrames];
+        const float step = (totalGain - m_lastGain) / static_cast<float>(bufferSize);
+        float g = m_lastGain;
+        for (int i = 0; i < bufferSize; ++i)
+        {
+            g += step;
+            gainValues[i] = g;
+        }
+        gainValues[bufferSize - 1] = totalGain;
+        destination->copyWithSampleAccurateGainValuesFrom(*destination, gainValues, bufferSize);
+        m_lastGain = totalGain;
+    }
+    else
+    {
+        m_lastGain = totalGain;
+        destination->copyWithGainFrom(*destination, &m_lastGain, totalGain);
+    }
 }
 
 void PannerNode::reset(ContextRenderLock &)
