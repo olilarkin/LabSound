@@ -62,6 +62,12 @@ void AudioNodeOutput::setNumberOfChannels(ContextRenderLock & r, int numberOfCha
     m_desiredNumberOfChannels = numberOfChannels;
     if (!m_internalBus || m_internalBus->numberOfChannels() != numberOfChannels)
         m_internalBus.reset(new AudioBus(numberOfChannels, AudioNode::ProcessingSizeInFrames));
+
+    // An in-place bus was accepted by pull() because it had the channel count this
+    // output had at that moment. It cannot be used once the count changes: the
+    // node would write channels the bus does not have.
+    if (m_inPlaceBus && m_inPlaceBus->numberOfChannels() != numberOfChannels)
+        m_inPlaceBus = nullptr;
 }
 
 void AudioNodeOutput::updateInternalBus()
