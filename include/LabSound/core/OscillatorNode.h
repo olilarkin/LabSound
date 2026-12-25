@@ -25,6 +25,7 @@ class AudioSetting;
 class OscillatorNode : public AudioScheduledSourceNode
 {
     double phase = 0.0;
+    bool m_phaseInitialized = false;  // the phase for a start between two frames has been set
     virtual double tailTime(ContextRenderLock & r) const override { return 0; }
     virtual double latencyTime(ContextRenderLock & r) const override { return 0; }
     virtual bool propagatesSilence(ContextRenderLock & r) const override;

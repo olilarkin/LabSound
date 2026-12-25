@@ -294,6 +294,19 @@ void OscillatorNode::process_oscillator(ContextRenderLock & r, int bufferSize, i
         phaseIncrements[i] = static_cast<float>(2.f * static_cast<float>(LAB_PI)* phaseIncrements[i] / sample_rate);
     }
     
+    // A start time between two sample frames: the oscillator begins on the frame
+    // after it, already that fraction of a frame into its cycle.
+    if (!m_phaseInitialized)
+    {
+        m_phaseInitialized = true;
+        const double startTime = _self->_scheduler._startTime;
+        const double startFrame = static_cast<double>(_self->_scheduler._startWhen.load());
+        const double firstFrame = static_cast<double>(r.context()->currentSampleFrame()) + quantumFrameOffset;
+        const double fraction = startFrame - startTime * sample_rate;
+        if (startFrame == firstFrame && fraction > 0 && fraction < 1)
+            phase = wrapPhase(phase + fraction * phaseIncrements[quantumFrameOffset]);
+    }
+
     // fetch the amplitudes
     float* amplitudes = m_amplitudeValues.data();
     if (m_amplitude->hasSampleAccurateValues())
