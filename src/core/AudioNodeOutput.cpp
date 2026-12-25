@@ -53,9 +53,15 @@ AudioNodeOutput::~AudioNodeOutput()
 
 void AudioNodeOutput::setNumberOfChannels(ContextRenderLock & r, int numberOfChannels)
 {
-    if (m_numberOfChannels == numberOfChannels) return;
+    // Compare against the pending count as well as the current one: a request to
+    // go back to the current count must cancel a change that has not been applied
+    // yet, or the earlier request would win at the next rendering-state update.
+    if (m_numberOfChannels == numberOfChannels && m_desiredNumberOfChannels == numberOfChannels)
+        return;
+
     m_desiredNumberOfChannels = numberOfChannels;
-    m_internalBus.reset(new AudioBus(numberOfChannels, AudioNode::ProcessingSizeInFrames));
+    if (!m_internalBus || m_internalBus->numberOfChannels() != numberOfChannels)
+        m_internalBus.reset(new AudioBus(numberOfChannels, AudioNode::ProcessingSizeInFrames));
 }
 
 void AudioNodeOutput::updateInternalBus()
