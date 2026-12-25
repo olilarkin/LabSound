@@ -93,8 +93,12 @@ void GainNode::process(ContextRenderLock &r, int bufferSize)
     }
     else
     {
-        // Apply the gain with de-zippering into the output bus.
-        outputBus->copyWithGainFrom(*inputBus, &m_lastGain, gain()->value());
+        // Apply the gain. There is no de-zippering in the Web Audio specification:
+        // a newly set gain applies to the whole quantum. (Starting the mix from
+        // the target gain makes copyWithGainFrom apply it as a constant.)
+        const float g = gain()->finalValue(r);
+        m_lastGain = g;
+        outputBus->copyWithGainFrom(*inputBus, &m_lastGain, g);
     }
 
     outputBus->clearSilentFlag();
