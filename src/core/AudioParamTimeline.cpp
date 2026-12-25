@@ -374,22 +374,30 @@ float AudioParamTimeline::valuesForTimeRangeImpl(
                         curveVirtualIndex = curvePointsPerFrame * frameOffset;
                     }
 
-                    // Render the stretched curve data using nearest neighbor sampling.
-                    // Oversampled curve data can be provided if smoothness is desired.
+                    // Render the stretched curve data, linearly interpolating between
+                    // adjacent curve points: k = floor((N - 1) / Td * (t - T0)), and v(t)
+                    // lies between V[k] and V[k + 1].
+                    const float lastCurveIndex = static_cast<float>(numberOfCurvePoints - 1);
                     for (; writeIndex < fillToFrame; ++writeIndex)
                     {
-                        // Ideally we'd use round() from MathExtras, but we're in a tight loop here
-                        // and we're trading off precision for extra speed.
-                        unsigned curveIndex = static_cast<unsigned>(0.5 + curveVirtualIndex);
-
+                        const float position = curveVirtualIndex;
                         curveVirtualIndex += curvePointsPerFrame;
 
-                        // Bounds check.
-                        if (curveIndex < numberOfCurvePoints)
-                            value = curveData[curveIndex];
+                        if (position >= lastCurveIndex)
+                            value = curveData[numberOfCurvePoints - 1];
+                        else
+                        {
+                            const size_t k = static_cast<size_t>(position);
+                            const float f = position - static_cast<float>(k);
+                            value = (1 - f) * curveData[k] + f * curveData[k + 1];
+                        }
 
                         values[writeIndex] = value;
                     }
+
+                    // Once the curve's duration has elapsed the value stays at the final curve value.
+                    if (fillToFrame < nextEventFillToFrame || endTime >= time1 + duration)
+                        value = curveData[numberOfCurvePoints - 1];
 
                     // If there's any time left after the duration of this event and the start
                     // of the next, then just propagate the last value.
