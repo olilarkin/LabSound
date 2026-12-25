@@ -27,6 +27,9 @@
 #include <queue>
 #include <stdio.h>
 
+#include <unordered_map>
+#include <mutex>
+#include <vector>
 namespace lab {
 
 enum class ConnectionOperationKind : int
@@ -68,6 +71,53 @@ struct AudioContext::Internals
     {
     }
     ~Internals() = default;
+
+    // The connections that have been requested, which keep the nodes at both ends
+    // alive: a node that is part of the graph must go on working when the caller
+    // drops its own reference to it. (The inputs and outputs themselves refer to
+    // each other, and to their nodes, without owning them.)
+    struct LiveConnection
+    {
+        std::shared_ptr<AudioNode> destination;  // null for a connection to a parameter
+        std::shared_ptr<AudioParam> param;
+        std::shared_ptr<AudioNode> source;
+        int destIndex = 0;
+        int srcIndex = 0;
+    };
+    std::mutex liveMutex;
+    std::vector<LiveConnection> liveConnections;
+    std::unordered_map<AudioNode *, double> inputlessSince;  // used by collectUnreachableNodes
+    int quantaUntilCollection = 0;
+
+    void retain(std::shared_ptr<AudioNode> destination, std::shared_ptr<AudioParam> param, std::shared_ptr<AudioNode> source, int destIndex, int srcIndex)
+    {
+        std::lock_guard<std::mutex> lock(liveMutex);
+        for (auto & c : liveConnections)
+            if (c.destination == destination && c.param == param && c.source == source && c.destIndex == destIndex && c.srcIndex == srcIndex)
+                return;
+        liveConnections.push_back({destination, param, source, destIndex, srcIndex});
+    }
+
+    // Forget the connections that `matches` selects. The nodes they held are
+    // returned so that the caller decides where the last reference is dropped.
+    template <typename Predicate>
+    std::vector<std::shared_ptr<AudioNode>> release(Predicate matches)
+    {
+        std::vector<std::shared_ptr<AudioNode>> released;
+        std::lock_guard<std::mutex> lock(liveMutex);
+        for (auto i = liveConnections.begin(); i != liveConnections.end();)
+        {
+            if (matches(*i))
+            {
+                if (i->destination) released.push_back(i->destination);
+                released.push_back(i->source);
+                i = liveConnections.erase(i);
+            }
+            else
+                ++i;
+        }
+        return released;
+    }
 
     bool autoDispatchEvents;
     moodycamel::ConcurrentQueue<std::function<void()>> enqueuedEvents;
@@ -182,6 +232,15 @@ AudioContext::~AudioContext()
     m_listener.reset();
 
     uninitialize();
+
+    // nothing renders any more: let go of the graph
+    {
+        std::vector<Internals::LiveConnection> connections;
+        {
+            std::lock_guard<std::mutex> lock(m_internal->liveMutex);
+            connections.swap(m_internal->liveConnections);
+        }
+    }
 
 #if USE_ACCELERATE_FFT
     FFTFrame::cleanup();
@@ -400,8 +459,120 @@ void AudioContext::handlePreRenderTasks(ContextRenderLock & r)
         }
     }
 
+    if (--m_internal->quantaUntilCollection <= 0)
+    {
+        m_internal->quantaUntilCollection = 128;
+        collectUnreachableNodes(r);
+    }
+
     AudioSummingJunction::handleDirtyAudioSummingJunctions(r);
     updateAutomaticPullNodes();
+}
+
+// The graph keeps its nodes alive, so something has to let go of the ones that can
+// no longer be heard or reached, or every one-shot sound would stay for ever. A
+// node that nothing outside the graph refers to is disconnected and released when
+//  - it is a scheduled source that is not playing and not scheduled to (nobody can
+//    start it again), or
+//  - it takes input, nothing is connected to its inputs any more, and its tail has
+//    had time to play out.
+// Chains are released from the source end, one link per pass.
+void AudioContext::collectUnreachableNodes(ContextRenderLock & r)
+{
+    std::vector<std::shared_ptr<AudioNode>> doomed;
+    {
+        std::unique_lock<std::mutex> lock(m_internal->liveMutex, std::try_to_lock);
+        if (!lock.owns_lock() || m_internal->liveConnections.empty())
+            return;
+
+        struct Use { std::shared_ptr<AudioNode> node; long references = 0; int incoming = 0; };
+        std::unordered_map<AudioNode *, Use> uses;
+        for (auto & c : m_internal->liveConnections)
+        {
+            if (c.destination)
+            {
+                Use & u = uses[c.destination.get()];
+                u.node = c.destination;
+                ++u.references;
+                ++u.incoming;
+            }
+            Use & u = uses[c.source.get()];
+            u.node = c.source;
+            ++u.references;
+        }
+
+        const double now = currentTime();
+        for (auto & entry : uses)
+        {
+            Use & u = entry.second;
+            AudioNode * node = entry.first;
+
+            // referenced from outside the graph (`u.node` is one more reference)
+            if (u.node.use_count() > u.references + 1)
+            {
+                m_internal->inputlessSince.erase(node);
+                continue;
+            }
+
+            bool playing = false;
+            if (node->isScheduledNode())
+            {
+                const SchedulingState state = node->_self->_scheduler._playbackState;
+                playing = state >= SchedulingState::SCHEDULED && state <= SchedulingState::STOPPING;
+            }
+
+            bool release = false;
+            if (playing)
+                m_internal->inputlessSince.erase(node);
+            else if (node->isScheduledNode() && node->numberOfInputs() == 0)
+                release = true;
+            else if (node->numberOfInputs() > 0 && u.incoming == 0)
+            {
+                auto since = m_internal->inputlessSince.find(node);
+                if (since == m_internal->inputlessSince.end())
+                    m_internal->inputlessSince[node] = now;
+                else
+                    release = now > since->second + node->tailTime(r) + node->latencyTime(r);
+            }
+            else
+                m_internal->inputlessSince.erase(node);
+
+            if (release)
+                doomed.push_back(u.node);
+        }
+
+        if (doomed.empty())
+            return;
+
+        for (auto & node : doomed)
+        {
+            m_internal->inputlessSince.erase(node.get());
+            auto & live = m_internal->liveConnections;
+            for (auto i = live.begin(); i != live.end();)
+            {
+                if (i->destination == node || i->source == node)
+                    i = live.erase(i);
+                else
+                    ++i;
+            }
+        }
+    }
+
+    {
+        ContextGraphLock gLock(this, "AudioContext::collectUnreachableNodes()");
+        for (auto & node : doomed)
+        {
+            for (int in = 0; in < node->numberOfInputs(); ++in)
+                if (auto input = node->input(in))
+                    AudioNodeInput::disconnectAll(gLock, input);
+            for (int out = 0; out < node->numberOfOutputs(); ++out)
+                if (auto output = node->output(out))
+                    AudioNodeOutput::disconnectAll(gLock, output);
+        }
+    }
+
+    // `doomed` goes out of scope here, with no lock held: that is where the nodes
+    // are destroyed.
 }
 
 void AudioContext::handlePostRenderTasks(ContextRenderLock & r)
@@ -439,6 +610,7 @@ void AudioContext::connect(std::shared_ptr<AudioNode> destination, std::shared_p
         throw std::out_of_range("Output index out of range");
     if (destIdx < 0 || destIdx >= destination->numberOfInputs())
         throw std::out_of_range("Input index out of range");
+    m_internal->retain(destination, nullptr, source, destIdx, srcIdx);
     if (m_isOfflineContext)
     {
         // Offline contexts have no realtime render thread while control code runs; the async pending
@@ -463,6 +635,17 @@ void AudioContext::disconnect(std::shared_ptr<AudioNode> destination, std::share
         throw std::out_of_range("Output index out of range");
     if (source && destination && (destIdx < 0 || destIdx >= destination->numberOfInputs()))
         throw std::out_of_range("Input index out of range");
+
+    // The pending operation, or this function's arguments, keep the nodes alive
+    // until the connection has really been removed.
+    typedef Internals::LiveConnection Live;
+    if (destination && source)
+        m_internal->release([&](const Live & c) { return c.destination == destination && c.source == source && c.destIndex == destIdx && c.srcIndex == srcIdx; });
+    else if (destination)
+        m_internal->release([&](const Live & c) { return c.destination == destination; });
+    else
+        m_internal->release([&](const Live & c) { return c.source == source; });
+
     if (m_isOfflineContext)
     {
         // See connect().
@@ -490,6 +673,7 @@ void AudioContext::disconnect(std::shared_ptr<AudioNode> node, int index)
 {
     if (!node)
         return;
+    m_internal->release([&](const Internals::LiveConnection & c) { return c.destination == node || c.source == node; });
     if (m_isOfflineContext)
     {
         // Fully detach (inputs + outputs) synchronously.
@@ -545,6 +729,7 @@ void AudioContext::connectParam(std::shared_ptr<AudioParam> param, std::shared_p
         throw std::invalid_argument("No driving node supplied");
     if (index < 0 || index >= driver->numberOfOutputs())
         throw std::out_of_range("Output index out of range on the driver");
+    m_internal->retain(nullptr, param, driver, 0, index);
     if (m_isOfflineContext)
     {
         // See connect().
@@ -586,6 +771,8 @@ void AudioContext::disconnectParam(std::shared_ptr<AudioParam> param, std::share
 
     if (index < 0 || index >= driver->numberOfOutputs())
         throw std::out_of_range("Output index out of range on the driver");
+
+    m_internal->release([&](const Internals::LiveConnection & c) { return c.param == param && c.source == driver && c.srcIndex == index; });
 
     if (m_isOfflineContext)
     {

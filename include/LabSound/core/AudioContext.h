@@ -330,6 +330,7 @@ public:
 
     // Called at the end of each render quantum.
     void handlePostRenderTasks(ContextRenderLock &);
+    void collectUnreachableNodes(ContextRenderLock &);
 
     // AudioContext can pull node(s) at the end of each render quantum even
     // when they are not connected to any downstream nodes. These two methods
