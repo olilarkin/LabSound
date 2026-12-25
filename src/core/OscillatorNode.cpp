@@ -20,6 +20,7 @@
 #include "LabSound/extended/VectorMath.h"
 
 #include <algorithm>
+#include <cmath>
 //#include <emmintrin.h>
 
 using namespace lab;
@@ -45,6 +46,21 @@ inline float burk_fast_sine(const double phase)
     return static_cast<float>(
             x * (x2 * (x2 * (x2 * (x2 * ((x2 * (-IF11)) + IF9) - IF7) + IF5) - IF3) + 1)
         );
+}
+
+// Keep the phase in [0, 2 pi). A single conditional subtraction is not enough:
+// the increment is negative for a negative frequency (which the spec allows)
+// and can exceed 2 pi when frequency modulation is deep.
+static inline double wrapPhase(double phase)
+{
+    const double twoPi = 2.0 * static_cast<double>(LAB_PI);
+    if (phase >= twoPi || phase < 0)
+    {
+        phase -= twoPi * std::floor(phase / twoPi);
+        if (!(phase >= 0 && phase < twoPi))
+            phase = 0;  // also recovers from a NaN or infinite increment
+    }
+    return phase;
 }
 
 static char const * const s_types[] = {
@@ -227,8 +243,7 @@ void OscillatorNode::process_oscillator(ContextRenderLock & r, int bufferSize, i
             {
                 destP[i] = static_cast<float>(bias[i] + amplitudes[i] * static_cast<float>(sin(phase)));
                 phase += phaseIncrements[i];
-                if (phase > 2.f * pi)
-                    phase -= 2.f * pi;
+                phase = wrapPhase(phase);
             }
             break;
             
@@ -248,8 +263,7 @@ void OscillatorNode::process_oscillator(ContextRenderLock & r, int bufferSize, i
                 float amp = amplitudes[i];
                 destP[i] = static_cast<float>(bias[i] + (phase < pi ? amp : -amp));
                 phase += phaseIncrements[i];
-                if (phase > 2.f * pi)
-                    phase -= 2.f * pi;
+                phase = wrapPhase(phase);
             }
             break;
             
@@ -259,8 +273,7 @@ void OscillatorNode::process_oscillator(ContextRenderLock & r, int bufferSize, i
                 float amp = amplitudes[i];
                 destP[i] = static_cast<float>(bias[i] + amp - (amp / pi * phase));
                 phase += phaseIncrements[i];
-                if (phase > 2.f * pi)
-                    phase -= 2.f * pi;
+                phase = wrapPhase(phase);
             }
             break;
             
@@ -270,8 +283,7 @@ void OscillatorNode::process_oscillator(ContextRenderLock & r, int bufferSize, i
                 float amp = amplitudes[i];
                 destP[i] = static_cast<float>(bias[i] - (amp / pi * phase));
                 phase += phaseIncrements[i];
-                if (phase > 2. * pi)
-                    phase -= 2. * pi;
+                phase = wrapPhase(phase);
             }
             break;
             
@@ -285,8 +297,7 @@ void OscillatorNode::process_oscillator(ContextRenderLock & r, int bufferSize, i
                     destP[i] = static_cast<float>(bias[i] + 3.f * amp - (2.f * amp / pi *  phase));
                 
                 phase += phaseIncrements[i];
-                if (phase > 2.f * pi)
-                    phase -= 2.f * pi;
+                phase = wrapPhase(phase);
             }
             break;
             
