@@ -90,15 +90,15 @@ float SpatializationNode::distanceConeGain(ContextRenderLock & r)
 
     /// @fixme these values should be per sample, not per quantum
     FloatPoint3D fwd = {
-        listener->forwardX()->value(),
-        listener->forwardY()->value(),
-        listener->forwardZ()->value()};
+        listener->forwardX()->finalValue(r),
+        listener->forwardY()->finalValue(r),
+        listener->forwardZ()->finalValue(r)};
 
     /// @fixme these values should be per sample, not per quantum
     FloatPoint3D pos = {
-        positionX()->value(),
-        positionY()->value(),
-        positionZ()->value()};
+        positionX()->finalValue(r),
+        positionY()->finalValue(r),
+        positionZ()->finalValue(r)};
 
     float occlusionAttenuation = occluders ? occluders->occlusion(pos, fwd) : 1.0f;
     return occlusionAttenuation * PannerNode::distanceConeGain(r);

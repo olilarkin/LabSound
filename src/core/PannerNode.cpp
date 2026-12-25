@@ -353,15 +353,15 @@ void PannerNode::getAzimuthElevation(ContextRenderLock & r, double * outAzimuth,
     // Calculate the source-listener vector
     /// @fixme these values should be per sample, not per quantum
     FloatPoint3D listenerPosition = {
-        listener->positionX()->value(),
-        listener->positionY()->value(),
-        listener->positionZ()->value()};
+        listener->positionX()->finalValue(r),
+        listener->positionY()->finalValue(r),
+        listener->positionZ()->finalValue(r)};
 
     /// @fixme these values should be per sample, not per quantum
     FloatPoint3D sourceListener = {
-        positionX()->value(),
-        positionY()->value(),
-        positionZ()->value()};
+        positionX()->finalValue(r),
+        positionY()->finalValue(r),
+        positionZ()->finalValue(r)};
 
     sourceListener = sourceListener - listenerPosition;
 
@@ -382,15 +382,15 @@ void PannerNode::getAzimuthElevation(ContextRenderLock & r, double * outAzimuth,
     // Align axes
     /// @fixme these values should be per sample, not per quantum
     FloatPoint3D listenerFront = normalize(FloatPoint3D{
-        listener->forwardX()->value(),
-        listener->forwardY()->value(),
-        listener->forwardZ()->value()});
+        listener->forwardX()->finalValue(r),
+        listener->forwardY()->finalValue(r),
+        listener->forwardZ()->finalValue(r)});
 
     /// @fixme these values should be per sample, not per quantum
     FloatPoint3D listenerUp = {
-        listener->upX()->value(),
-        listener->upY()->value(),
-        listener->upZ()->value()};
+        listener->upX()->finalValue(r),
+        listener->upY()->finalValue(r),
+        listener->upZ()->finalValue(r)};
 
     FloatPoint3D listenerRight = cross(listenerFront, listenerUp);
 
@@ -450,23 +450,23 @@ float PannerNode::dopplerRate(ContextRenderLock & r)
 
     // FIXME: optimize for case when neither source nor listener has changed...
     /// @fixme these values should be per sample, not per quantum
-    double dopplerFactor = listener->dopplerFactor()->value();
+    double dopplerFactor = listener->dopplerFactor()->finalValue(r);
 
     if (dopplerFactor > 0.0)
     {
         /// @fixme should be a setting
-        double speedOfSound = listener->speedOfSound()->value();
+        double speedOfSound = listener->speedOfSound()->finalValue(r);
 
         /// @fixme these values should be per sample, not per quantum
         const FloatPoint3D sourceVelocity = {
-            velocityX()->value(),
-            velocityY()->value(),
-            velocityZ()->value()};
+            velocityX()->finalValue(r),
+            velocityY()->finalValue(r),
+            velocityZ()->finalValue(r)};
         /// @fixme these values should be per sample, not per quantum
         const FloatPoint3D listenerVelocity = {
-            listener->velocityX()->value(),
-            listener->velocityY()->value(),
-            listener->velocityZ()->value()};
+            listener->velocityX()->finalValue(r),
+            listener->velocityY()->finalValue(r),
+            listener->velocityZ()->finalValue(r)};
 
         // Don't bother if both source and listener have no velocity
         bool sourceHasVelocity = !is_zero(sourceVelocity);
@@ -477,15 +477,15 @@ float PannerNode::dopplerRate(ContextRenderLock & r)
             // Calculate the source to listener vector
             /// @fixme these values should be per sample, not per quantum
             FloatPoint3D listenerPosition = {
-                listener->positionX()->value(),
-                listener->positionY()->value(),
-                listener->positionZ()->value()};
+                listener->positionX()->finalValue(r),
+                listener->positionY()->finalValue(r),
+                listener->positionZ()->finalValue(r)};
 
             /// @fixme these values should be per sample, not per quantum
             FloatPoint3D sourceToListener = {
-                positionX()->value(),
-                positionY()->value(),
-                positionZ()->value()};
+                positionX()->finalValue(r),
+                positionY()->finalValue(r),
+                positionZ()->finalValue(r)};
 
             sourceToListener = sourceToListener - listenerPosition;
 
@@ -521,15 +521,15 @@ float PannerNode::distanceConeGain(ContextRenderLock & r)
 
     /// @fixme these values should be per sample, not per quantum
     FloatPoint3D listenerPosition = {
-        listener->positionX()->value(),
-        listener->positionY()->value(),
-        listener->positionZ()->value()};
+        listener->positionX()->finalValue(r),
+        listener->positionY()->finalValue(r),
+        listener->positionZ()->finalValue(r)};
 
     /// @fixme these values should be per sample, not per quantum
     FloatPoint3D position = {
-        positionX()->value(),
-        positionY()->value(),
-        positionZ()->value()};
+        positionX()->finalValue(r),
+        positionY()->finalValue(r),
+        positionZ()->finalValue(r)};
 
     double listenerDistance = magnitude(position - listenerPosition);  // "distanceTo"
 
@@ -541,9 +541,9 @@ float PannerNode::distanceConeGain(ContextRenderLock & r)
 
     /// @fixme these values should be per sample, not per quantum
     FloatPoint3D orientation = {
-        orientationX()->value(),
-        orientationY()->value(),
-        orientationZ()->value()};
+        orientationX()->finalValue(r),
+        orientationY()->finalValue(r),
+        orientationZ()->finalValue(r)};
 
     double coneGain = m_coneEffect->gain(position, orientation, listenerPosition);
 
