@@ -2,6 +2,7 @@
 // Copyright (C) 2010, Google Inc. All rights reserved.
 // Copyright (C) 2015+, The LabSound Authors. All rights reserved.
 
+#include <stdexcept>
 #include "LabSound/core/AudioNode.h"
 
 #include "LabSound/core/AudioBus.h"
@@ -472,6 +473,10 @@ void AudioNode::setChannelCount(ContextGraphLock & g, int channelCount)
         throw std::invalid_argument("No context specified");
     }
 
+    // NotSupportedError in the specification
+    if (channelCount < 1 || channelCount > 32)
+        throw std::out_of_range("channelCount must be between 1 and 32");
+
     if (_self->m_channelCount != channelCount)
     {
         _self->m_channelCount = channelCount;
@@ -485,9 +490,14 @@ void AudioNode::setChannelCount(ContextGraphLock & g, int channelCount)
 
 void AudioNode::setChannelCountMode(ContextGraphLock & g, ChannelCountMode mode)
 {
-    if (mode >= ChannelCountMode::End || !g.context())
+    if (!g.context())
     {
         throw std::invalid_argument("No context specified");
+    }
+
+    if (mode < ChannelCountMode::Max || mode >= ChannelCountMode::End)
+    {
+        throw std::invalid_argument("Invalid channelCountMode");
     }
 
     if (_self->m_channelCountMode != mode)
