@@ -194,17 +194,35 @@ void AnalyserNode::process(ContextRenderLock & r, int bufferSize)
     AudioBus * outputBus = output(0)->bus(r);
     AudioBus * inputBus = input(0)->bus(r);
 
-    if (!isInitialized() || !input(0)->isConnected() || !inputBus)
+    if (!isInitialized() || !inputBus)
     {
         if (outputBus)
            outputBus->zero();
         return;
     }
 
+    if (!input(0)->isConnected())
+    {
+        // An unconnected input is silence, and the analyser has to see it: without
+        // this the time-domain and frequency data stayed frozen on the last audio
+        // that had passed through.
+        _detail->m_analyser->writeInput(r, nullptr, bufferSize);
+        if (outputBus)
+            outputBus->zero();
+        return;
+    }
+
     // Give the analyser all the audio which is passing through this AudioNode.
     _detail->m_analyser->writeInput(r, inputBus, bufferSize);
 
-    if (inputBus != outputBus)
+    // The output is the input, unchanged: same channels, no mixing.
+    if (outputBus && inputBus->numberOfChannels() != outputBus->numberOfChannels())
+    {
+        output(0)->setNumberOfChannels(r, inputBus->numberOfChannels());
+        outputBus = output(0)->bus(r);
+    }
+
+    if (outputBus && inputBus != outputBus)
     {
         outputBus->copyFrom(*inputBus);
     }
