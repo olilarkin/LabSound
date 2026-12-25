@@ -220,6 +220,16 @@ void DynamicsCompressorKernel::process(ContextRenderLock & r,
     // Empirical/perceptual tuning.
     fullRangeMakeupGain = powf(fullRangeMakeupGain, 0.6f);
 
+    // The makeup gain is that, or the value of the makeupGain parameter when it
+    // is not automatic.
+    if (m_automaticMakeupGain)
+        m_makeupGainDb = linearToDecibels(fullRangeMakeupGain);
+    else
+    {
+        m_makeupGainDb = m_manualMakeupGainDb;
+        fullRangeMakeupGain = decibelsToLinear(m_manualMakeupGainDb);
+    }
+
     float masterLinearGain = decibelsToLinear(dbPostGain) * fullRangeMakeupGain;
 
     // Attack parameters.

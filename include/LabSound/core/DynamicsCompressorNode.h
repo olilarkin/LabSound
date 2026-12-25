@@ -53,6 +53,17 @@ public:
     // an output of the node: setting or automating it has no effect.
     std::shared_ptr<AudioParam> reduction() { return m_reduction; }
 
+    // The makeup gain applied after compression, in dB. By default it is
+    // automatic ("automatic" in the specification): computed from threshold,
+    // knee and ratio, shown by this parameter, which is then read-only (setting
+    // or automating it, or connecting a node to it, throws std::logic_error).
+    // setMakeupGain() switches to a gain of your own, after which the parameter
+    // can be set and automated (k-rate); setAutomaticMakeupGain() switches back.
+    std::shared_ptr<AudioParam> makeupGain() { return m_makeupGain; }
+    void setMakeupGain(float decibels);
+    void setAutomaticMakeupGain();
+    bool automaticMakeupGain() const { return m_automaticMakeupGain; }
+
 private:
     virtual double tailTime(ContextRenderLock & r) const override;
     virtual bool goesInactiveWithoutInput() const override { return true; }
@@ -63,6 +74,8 @@ private:
     std::shared_ptr<AudioParam> m_knee;
     std::shared_ptr<AudioParam> m_ratio;
     std::shared_ptr<AudioParam> m_reduction;
+    std::shared_ptr<AudioParam> m_makeupGain;
+    std::atomic<bool> m_automaticMakeupGain{true};
     std::atomic<float> m_reductionValue{0.f};
     std::shared_ptr<AudioParam> m_attack;
     std::shared_ptr<AudioParam> m_release;

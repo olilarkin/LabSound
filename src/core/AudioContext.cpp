@@ -742,6 +742,7 @@ void AudioContext::connectParam(std::shared_ptr<AudioParam> param, std::shared_p
         throw std::out_of_range("Output index out of range on the driver");
     if (driver->_self->_context != this)
         throw std::invalid_argument("Cannot connect a node that belongs to another AudioContext");
+    param->checkWritable();  // InvalidStateError for a read-only parameter
     m_internal->retain(nullptr, param, driver, 0, index);
     ++m_graphVersion;
     if (m_isOfflineContext)

@@ -26,6 +26,7 @@ static AudioParamDescriptor s_dcParams[] = {
     {"reduction", "REDC",   0, -1000,  0},
     {"attack",    "ATCK",   0.003, 0,  1},
     {"release",   "RELS",   0.250, 0,  1},
+    {"makeupGain", "MKUP",  0, -3.4028235e38, 771},
     nullptr};
 
 AudioNodeDescriptor * DynamicsCompressorNode::desc()
@@ -51,6 +52,12 @@ DynamicsCompressorNode::DynamicsCompressorNode(AudioContext& ac)
     m_reduction = param("reduction");
     m_attack = param("attack");
     m_release = param("release");
+    m_makeupGain = param("makeupGain");
+
+    // The makeup gain is automatic unless setMakeupGain() gives one: the node
+    // computes it from threshold, knee and ratio, and the parameter only shows it.
+    m_makeupGain->fixAutomationRate(AutomationRate::K_RATE);
+    m_makeupGain->setReadOnly(true);
 
     // the compressor's parameters are k-rate, and that cannot be changed
     for (auto & p : {m_threshold, m_knee, m_ratio, m_attack, m_release})
@@ -80,6 +87,9 @@ void DynamicsCompressorNode::process(ContextRenderLock &r, int bufferSize)
     m_dynamicsCompressor->setParameterValue(DynamicsCompressor::ParamAttack, attack);
     m_dynamicsCompressor->setParameterValue(DynamicsCompressor::ParamRelease, release);
 
+    const bool automaticMakeupGain = m_automaticMakeupGain.load();
+    m_dynamicsCompressor->setMakeupGain(automaticMakeupGain, automaticMakeupGain ? 0.f : m_makeupGain->finalValue(r));
+
     int numberOfSourceChannels = input(0)->numberOfChannels(r);
     int numberOfActiveBusChannels = input(0)->bus(r)->numberOfChannels();
     if (numberOfActiveBusChannels != numberOfSourceChannels)
@@ -105,6 +115,24 @@ void DynamicsCompressorNode::process(ContextRenderLock &r, int bufferSize)
     float reduction = m_dynamicsCompressor->parameterValue(DynamicsCompressor::ParamReduction);
     m_reductionValue.store(reduction, std::memory_order_relaxed);
     m_reduction->setValue(reduction);
+
+    // an automatic makeup gain is published through its parameter
+    if (automaticMakeupGain && m_automaticMakeupGain.load())
+        m_makeupGain->setValueFromOwner(m_dynamicsCompressor->makeupGainDb());
+}
+
+void DynamicsCompressorNode::setAutomaticMakeupGain()
+{
+    m_makeupGain->cancelScheduledValuesFromOwner();
+    m_makeupGain->setReadOnly(true);
+    m_automaticMakeupGain = true;
+}
+
+void DynamicsCompressorNode::setMakeupGain(float decibels)
+{
+    m_automaticMakeupGain = false;
+    m_makeupGain->setReadOnly(false);
+    m_makeupGain->setValue(decibels);
 }
 
 void DynamicsCompressorNode::reset(ContextRenderLock &)

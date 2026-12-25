@@ -44,6 +44,7 @@ float AudioParam::value() const
 
 void AudioParam::setValue(float value)
 {
+    checkWritable();
     if (!std::isnan(value) && !std::isinf(value))
     {
         m_value = value;

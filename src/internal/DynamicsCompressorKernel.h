@@ -50,6 +50,11 @@ public:
 
     float meteringGain() const { return m_meteringGain; }
 
+    // The makeup gain: computed from the static curve when automatic, otherwise
+    // the given value. Both in dB.
+    void setMakeupGain(bool automatic, float db) { m_automaticMakeupGain = automatic; m_manualMakeupGainDb = db; }
+    float makeupGainDb() const { return m_makeupGainDb; }
+
 protected:
     float m_detectorAverage;
     float m_compressorGain;
@@ -57,6 +62,9 @@ protected:
     // Metering
     float m_meteringReleaseK;
     float m_meteringGain;
+    bool m_automaticMakeupGain = true;
+    float m_manualMakeupGainDb = 0;
+    float m_makeupGainDb = 0;
 
     // Lookahead section.
     enum

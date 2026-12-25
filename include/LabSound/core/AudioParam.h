@@ -5,6 +5,7 @@
 #ifndef AudioParam_h
 #define AudioParam_h
 
+#include <stdexcept>
 #include <atomic>
 #include "LabSound/extended/AudioContextLock.h"
 #include "LabSound/core/AudioParamDescriptor.h"
@@ -60,6 +61,20 @@ public:
     // for the node that owns the parameter: give it a rate that cannot be changed
     void fixAutomationRate(AutomationRate rate) { m_automationRate = rate; m_automationRateIsFixed = true; }
 
+    // A parameter whose value its node computes (the compressor's automatic
+    // makeupGain) is read-only: while it is, setValue(), the automation methods
+    // and connecting a node to it throw std::logic_error (InvalidStateError in
+    // the specification). The owning node writes it with setValueFromOwner().
+    void setReadOnly(bool readOnly) { m_readOnly = readOnly; }
+    bool isReadOnly() const { return m_readOnly; }
+    void setValueFromOwner(float value) { m_value = value; }
+    void cancelScheduledValuesFromOwner() { m_timeline.cancelScheduledValues(0); }
+    void checkWritable() const
+    {
+        if (m_readOnly)
+            throw std::logic_error("This AudioParam is read-only");
+    }
+
     // Value smoothing:
 
     // When a new value is set with setValue(), in our internal use of the parameter we don't immediately jump to it.
@@ -76,13 +91,13 @@ public:
     // Parameter automation. 
     // Time is a double representing the time (in seconds) after the AudioContext was first created that the change in value will happen
     // Returns a reference for chaining calls.
-    AudioParam & setValueAtTime(float value, double time) { m_timeline.setValueAtTime(value, time); return *this; }
-    AudioParam & linearRampToValueAtTime(float value, double time) { m_timeline.linearRampToValueAtTime(value, time); return *this; }
-    AudioParam & exponentialRampToValueAtTime(float value, double time) { m_timeline.exponentialRampToValueAtTime(value, time); return *this; }
-    AudioParam & setTargetAtTime(float target, double time, double timeConstant) { m_timeline.setTargetAtTime(target, time, timeConstant); return *this; }
-    AudioParam & setValueCurveAtTime(std::vector<float> curve, double time, double duration) { m_timeline.setValueCurveAtTime(curve, time, duration); return *this; }
-    AudioParam & cancelScheduledValues(double startTime) { m_timeline.cancelScheduledValues(startTime); return *this; }
-    AudioParam & cancelAndHoldAtTime(double cancelTime) { m_timeline.cancelAndHoldAtTime(cancelTime); return *this; }
+    AudioParam & setValueAtTime(float value, double time) { checkWritable(); m_timeline.setValueAtTime(value, time); return *this; }
+    AudioParam & linearRampToValueAtTime(float value, double time) { checkWritable(); m_timeline.linearRampToValueAtTime(value, time); return *this; }
+    AudioParam & exponentialRampToValueAtTime(float value, double time) { checkWritable(); m_timeline.exponentialRampToValueAtTime(value, time); return *this; }
+    AudioParam & setTargetAtTime(float target, double time, double timeConstant) { checkWritable(); m_timeline.setTargetAtTime(target, time, timeConstant); return *this; }
+    AudioParam & setValueCurveAtTime(std::vector<float> curve, double time, double duration) { checkWritable(); m_timeline.setValueCurveAtTime(curve, time, duration); return *this; }
+    AudioParam & cancelScheduledValues(double startTime) { checkWritable(); m_timeline.cancelScheduledValues(startTime); return *this; }
+    AudioParam & cancelAndHoldAtTime(double cancelTime) { checkWritable(); m_timeline.cancelAndHoldAtTime(cancelTime); return *this; }
 
     bool hasSampleAccurateValues() { return m_timeline.hasValues() || numberOfConnections(); }
 
@@ -112,6 +127,7 @@ private:
 
     std::atomic<AutomationRate> m_automationRate{AutomationRate::A_RATE};
     bool m_automationRateIsFixed = false;
+    std::atomic<bool> m_readOnly{false};
 
     std::unique_ptr<AudioBus> m_internalSummingBus;
     AudioParamDescriptor const*const _desc;

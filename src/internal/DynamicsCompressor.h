@@ -26,6 +26,9 @@ class DynamicsCompressor
 {
 
 public:
+    void setMakeupGain(bool automatic, float db) { m_compressor.setMakeupGain(automatic, db); }
+    float makeupGainDb() const { return m_compressor.makeupGainDb(); }
+
     enum
     {
         ParamThreshold,
