@@ -74,6 +74,7 @@ void RealtimeAnalyser::setFftSize(int fftSize)
     // and is kept; the audio thread keeps writing to it undisturbed.
     m_magnitudeBuffer.allocate(size / 2);
     m_magnitudeBuffer.zero();
+    m_analysedAtFrame = ~uint64_t(0);
 }
 
 void RealtimeAnalyser::writeInput(ContextRenderLock & r, AudioBus * bus, int framesToProcess)
@@ -111,10 +112,19 @@ void RealtimeAnalyser::writeInput(ContextRenderLock & r, AudioBus * bus, int fra
     m_writeIndex += framesToProcess;
     if (m_writeIndex >= InputBufferSize)
         m_writeIndex = 0;
+
+    m_framesWritten += static_cast<uint64_t>(framesToProcess);
 }
 
 void RealtimeAnalyser::doFFTAnalysis()
 {
+    // Only one analysis per block of input: a second request within the same
+    // render quantum returns the spectrum already computed.
+    const uint64_t framesWritten = m_framesWritten.load();
+    if (framesWritten == m_analysedAtFrame)
+        return;
+    m_analysedAtFrame = framesWritten;
+
     // Unroll the input buffer into a temporary buffer, where we'll apply an analysis window followed by an FFT.
     uint32_t fftSize = this->fftSize();
 

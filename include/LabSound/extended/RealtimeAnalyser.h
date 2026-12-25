@@ -5,6 +5,8 @@
 #ifndef REALTIME_ANALYSER_H
 #define REALTIME_ANALYSER_H
 
+#include <atomic>
+#include <cstdint>
 #include "LabSound/core/AudioArray.h"
 #include "LabSound/extended/AudioContextLock.h"
 #include <vector>
@@ -66,6 +68,12 @@ private:
     int m_writeIndex;
 
     int m_fftSize;
+
+    // Total frames written by the audio thread, and the value it had when the
+    // spectrum was last computed: asking for frequency data twice within one
+    // render quantum must return the same data, not smooth it a second time.
+    std::atomic<uint64_t> m_framesWritten{0};
+    uint64_t m_analysedAtFrame = ~uint64_t(0);
     std::unique_ptr<FFTFrame> m_analysisFrame;
     void doFFTAnalysis();
 
