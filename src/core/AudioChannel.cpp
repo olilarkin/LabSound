@@ -39,8 +39,13 @@ void AudioChannel::copyFrom(const AudioChannel * sourceChannel)
 
 void AudioChannel::copyFromRange(const AudioChannel * sourceChannel, int startFrame, int endFrame)
 {
+    // An empty range is nothing to copy, not an error: cloning a zero-length
+    // buffer gets here.
+    if (sourceChannel && startFrame == endFrame)
+        return;
+
     // Check that range is safe for reading from sourceChannel.
-    bool isRangeSafe = sourceChannel && startFrame < endFrame && endFrame <= sourceChannel->length();
+    bool isRangeSafe = sourceChannel && startFrame >= 0 && startFrame < endFrame && endFrame <= sourceChannel->length();
     ASSERT(isRangeSafe);
     if (!isRangeSafe) return;
 
