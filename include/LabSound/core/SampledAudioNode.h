@@ -18,7 +18,6 @@ class AudioBus;
 class AudioParam;
 class ContextRenderLock;
 class SampledAudioNode;
-struct SRC_Resampler;
 
 // SampledAudioNode is intended for in-memory sounds. It provides a high degree of scheduling 
 // flexibility (can playback in rhythmically exact ways).
@@ -42,13 +41,12 @@ class SampledAudioNode final : public AudioScheduledSourceNode
     std::shared_ptr<AudioParam> m_dopplerRate;
     std::shared_ptr<AudioSetting> m_sourceBus;
 
-    std::vector<std::shared_ptr<SRC_Resampler>> _resamplers;
-
     // totalPitchRate() returns the instantaneous pitch rate (non-time preserving).
     // It incorporates the base pitch rate, any sample-rate conversion factor from the buffer, 
     // and any doppler shift from an associated panner node.
-    float totalPitchRate(ContextRenderLock&);
-    bool renderSample(ContextRenderLock& r, Scheduled&, size_t destinationSampleOffset, size_t frameSize);
+    double totalPitchRate(ContextRenderLock&);
+    void renderVoice(Scheduled &, AudioBus * dstBus, int begin, int end, double rate);
+    void enqueueVoice(double when, bool whenIsRelative, double grainOffset, double grainDuration, int loopCount);
 
     virtual void process(ContextRenderLock&, int framesToProcess) override;
 
@@ -74,17 +72,17 @@ public:
     // schedule is sufficient for this node to start producing a signal.
     //
     // 
-    void schedule(float relative_when);
-    void schedule(float relative_when, int loopCount);
-    void schedule(float relative_when, float grainOffset, int loopCount);
-    void schedule(float relative_when, float grainOffset, float grainDuration, int loopCount);
+    void schedule(double relative_when);
+    void schedule(double relative_when, int loopCount);
+    void schedule(double relative_when, double grainOffset, int loopCount);
+    void schedule(double relative_when, double grainOffset, double grainDuration, int loopCount);
 
     // note: start is not virtual. start on the ScheduledAudioNode is relative,
     // but start here is in absolute time.
-    void start(float abs_when);
-    void start(float abs_when, int loopCount);
-    void start(float abs_when, float grainOffset, int loopCount);
-    void start(float abs_when, float grainOffset, float grainDuration, int loopCount);
+    void start(double abs_when);
+    void start(double abs_when, int loopCount);
+    void start(double abs_when, double grainOffset, int loopCount);
+    void start(double abs_when, double grainOffset, double grainDuration, int loopCount);
 
     // this will clear anything playing or pending, without stopping the node itself.
     void clearSchedules();
