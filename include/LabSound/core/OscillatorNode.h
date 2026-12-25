@@ -41,7 +41,12 @@ public:
     static AudioNodeDescriptor * desc();
 
     virtual void process(ContextRenderLock &, int bufferSize) override;
-    virtual void reset(ContextRenderLock &) override { }
+    // back to the start of the cycle
+    virtual void reset(ContextRenderLock &) override
+    {
+        phase = 0;
+        m_phaseInitialized = false;
+    }
 
     OscillatorType type() const;
 
