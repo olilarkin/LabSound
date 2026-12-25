@@ -118,8 +118,14 @@ public:
     // nb: Invoking setBus will create and cache a duplicate of the supplied bus.
     void setBus(const AudioBus * incoming, bool notify = true)
     {
-        std::unique_ptr<AudioBus> new_bus = AudioBus::createByCloning(incoming);
-        _valBus = std::move(new_bus);
+        // a null bus clears the setting
+        if (incoming)
+        {
+            std::unique_ptr<AudioBus> new_bus = AudioBus::createByCloning(incoming);
+            _valBus = std::move(new_bus);
+        }
+        else
+            _valBus.reset();
         if (notify && _valueChanged)
             _valueChanged();
     }

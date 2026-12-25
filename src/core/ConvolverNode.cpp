@@ -192,7 +192,11 @@ void ConvolverNode::setNormalize(bool new_n)
 void ConvolverNode::setImpulse(std::shared_ptr<AudioBus> bus)
 {
     if (!bus)
-        return; /// @TODO setting null should turn the convolver into a pass through?
+    {
+        // No impulse response: the node outputs silence.
+        _impulseResponseClip->setBus(nullptr);
+        return;
+    }
 
     // NotSupportedError in the specification: mono, stereo or 4-channel
     // ("true stereo") responses only.
