@@ -87,22 +87,19 @@ void Biquad::setLowpassParams(double cutoff, double resonance)
     }
     else if (cutoff > 0)
     {
-        // Compute biquad coefficients for lowpass filter
-        resonance = std::max(0.0, resonance);  // can't go negative
-        double g = pow(10.0, 0.05 * resonance);
-        double d = sqrt((4 - sqrt(16 - 16 / (g * g))) / 2);
+        // Compute biquad coefficients for the lowpass filter as the Web Audio
+        // specification defines it. Q is in dB and may be negative:
+        //   alpha = sin(w0) / (2 * 10^(Q / 20))
+        const double w0 = static_cast<double>(LAB_PI) * cutoff;
+        const double alpha = sin(w0) / (2 * pow(10.0, resonance / 20.0));
+        const double cosw0 = cos(w0);
 
-        double theta = static_cast<double>(LAB_PI) * cutoff;
-        double sn = 0.5 * d * sin(theta);
-        double beta = 0.5 * (1 - sn) / (1 + sn);
-        double gamma = (0.5 + beta) * cos(theta);
-        double alpha = 0.25 * (0.5 + beta - gamma);
-
-        double b0 = 2 * alpha;
-        double b1 = 2 * 2 * alpha;
-        double b2 = 2 * alpha;
-        double a1 = 2 * -gamma;
-        double a2 = 2 * beta;
+        const double a0 = 1 + alpha;
+        const double b0 = (1 - cosw0) / 2 / a0;
+        const double b1 = (1 - cosw0) / a0;
+        const double b2 = (1 - cosw0) / 2 / a0;
+        const double a1 = -2 * cosw0 / a0;
+        const double a2 = (1 - alpha) / a0;
 
         setNormalizedCoefficients(b0, b1, b2, 1, a1, a2);
     }
@@ -128,22 +125,19 @@ void Biquad::setHighpassParams(double cutoff, double resonance)
     }
     else if (cutoff > 0)
     {
-        // Compute biquad coefficients for highpass filter
-        resonance = std::max(0.0, resonance);  // can't go negative
-        double g = pow(10.0, 0.05 * resonance);
-        double d = sqrt((4 - sqrt(16 - 16 / (g * g))) / 2);
+        // Compute biquad coefficients for the highpass filter as the Web Audio
+        // specification defines it. Q is in dB and may be negative:
+        //   alpha = sin(w0) / (2 * 10^(Q / 20))
+        const double w0 = static_cast<double>(LAB_PI) * cutoff;
+        const double alpha = sin(w0) / (2 * pow(10.0, resonance / 20.0));
+        const double cosw0 = cos(w0);
 
-        double theta = static_cast<double>(LAB_PI) * cutoff;
-        double sn = 0.5 * d * sin(theta);
-        double beta = 0.5 * (1 - sn) / (1 + sn);
-        double gamma = (0.5 + beta) * cos(theta);
-        double alpha = 0.25 * (0.5 + beta + gamma);
-
-        double b0 = 2 * alpha;
-        double b1 = 2 * -2 * alpha;
-        double b2 = 2 * alpha;
-        double a1 = 2 * -gamma;
-        double a2 = 2 * beta;
+        const double a0 = 1 + alpha;
+        const double b0 = (1 + cosw0) / 2 / a0;
+        const double b1 = -(1 + cosw0) / a0;
+        const double b2 = (1 + cosw0) / 2 / a0;
+        const double a1 = -2 * cosw0 / a0;
+        const double a2 = (1 - alpha) / a0;
 
         setNormalizedCoefficients(b0, b1, b2, 1, a1, a2);
     }
