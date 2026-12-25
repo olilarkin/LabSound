@@ -17,6 +17,8 @@
 
 #include <algorithm>
 #include <complex>
+#include <limits>
+#include <cmath>
 #include <limits.h>
 
 using namespace std;
@@ -200,7 +202,6 @@ void RealtimeAnalyser::getFloatFrequencyData(std::vector<float> & destinationArr
     doFFTAnalysis();
 
     // Convert from linear magnitude to floating-point decibels.
-    const double minDecibels = m_minDecibels;
     size_t sourceLength = magnitudeBuffer().size();
     size_t len = min(sourceLength, destinationArray.size());
     if (len > 0)
@@ -209,7 +210,8 @@ void RealtimeAnalyser::getFloatFrequencyData(std::vector<float> & destinationArr
         for (size_t i = 0; i < len; ++i)
         {
             float linearValue = source[i];
-            double dbMag = !linearValue ? minDecibels : AudioUtilities::linearToDecibels(linearValue);
+            // 20 log10(0) is -infinity. (minDecibels only applies to the byte data.)
+            double dbMag = !linearValue ? -std::numeric_limits<double>::infinity() : AudioUtilities::linearToDecibels(linearValue);
             destinationArray[i] = float(dbMag);
         }
     }
