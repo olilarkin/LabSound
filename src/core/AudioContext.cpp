@@ -46,6 +46,7 @@ struct PendingNodeConnection
     int destIndex = 0;
     int srcIndex = 0;
     bool wholeNode = false;  // disconnect every input and output of `destination`
+    bool singleOutput = false;  // disconnect everything fed by output srcIndex of `source`
 
     PendingNodeConnection() = default;
     PendingNodeConnection(ConnectionOperationKind t, std::shared_ptr<AudioNode> d, std::shared_ptr<AudioNode> s_, int di, int si)
@@ -409,7 +410,14 @@ void AudioContext::handlePreRenderTasks(ContextRenderLock & r)
                     // It takes effect in this quantum, in the order the calls were
                     // made, so that a disconnect followed by a connect ends connected.
 
-                    if (node_connection.wholeNode)
+                    if (node_connection.singleOutput)
+                    {
+                        // disconnectOutput(node, index): everything that output feeds
+                        auto output = node_connection.source->output(node_connection.srcIndex);
+                        if (output)
+                            AudioNodeOutput::disconnectAll(gLock, output);
+                    }
+                    else if (node_connection.wholeNode)
                     {
                         // disconnect(node): everything into and out of the node
                         for (int in = 0; in < node_connection.destination->numberOfInputs(); ++in)
@@ -706,6 +714,36 @@ void AudioContext::disconnect(std::shared_ptr<AudioNode> node, int index)
     whole.destination = node;
     whole.wholeNode = true;
     m_internal->pendingNodeConnections.enqueue(whole);
+}
+
+// disconnect(output) in the specification: remove every connection, to nodes and
+// to parameters, that leaves one output of a node. Its other outputs and its
+// inputs stay connected.
+void AudioContext::disconnectOutput(std::shared_ptr<AudioNode> node, int outputIndex)
+{
+    if (!node)
+        return;
+    if (outputIndex < 0 || outputIndex >= node->numberOfOutputs())
+        throw std::out_of_range("Output index out of range");
+
+    ++m_graphVersion;
+    m_internal->release([&](const Internals::LiveConnection & c) { return c.source == node && c.srcIndex == outputIndex; });
+
+    if (m_isOfflineContext)
+    {
+        ContextGraphLock gLock(this, "AudioContext::disconnectOutput(offline)");
+        auto output = node->output(outputIndex);
+        if (output)
+            AudioNodeOutput::disconnectAll(gLock, output);
+        return;
+    }
+
+    PendingNodeConnection single;
+    single.type = ConnectionOperationKind::Disconnect;
+    single.source = node;
+    single.srcIndex = outputIndex;
+    single.singleOutput = true;
+    m_internal->pendingNodeConnections.enqueue(single);
 }
 
 bool AudioContext::isConnected(std::shared_ptr<AudioNode> destination, std::shared_ptr<AudioNode> source)

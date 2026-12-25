@@ -370,8 +370,13 @@ public:
     void disconnect(std::shared_ptr<AudioNode> destination, std::shared_ptr<AudioNode> source, int destIdx = 0, int srcidx = 0);
     bool isConnected(std::shared_ptr<AudioNode> destination, std::shared_ptr<AudioNode> source);
 
-    // completely disconnect the node from the graph
+    // completely disconnect the node from the graph: every input and every output.
+    // (The index is not used and is kept for source compatibility; to disconnect a
+    // single output use disconnectOutput.)
     void disconnect(std::shared_ptr<AudioNode> node, int destIdx = 0);
+
+    // disconnect everything (nodes and parameters) fed by one output of the node
+    void disconnectOutput(std::shared_ptr<AudioNode> node, int outputIndex);
 
     ContextConnector connector() {
         return ContextConnector(*this);
