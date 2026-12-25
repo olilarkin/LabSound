@@ -406,8 +406,6 @@ private:
     // n > 0 will decrement to zero each time update runs.
     std::atomic<int> updateThreadShouldRun{-1};
     std::thread graphUpdateThread;
-    float graphKeepAlive{0.f};
-    float lastGraphUpdateTime{0.f};
 
     std::atomic<int> _contextIsInitialized{0};
     bool m_isAudioThreadFinished = false;

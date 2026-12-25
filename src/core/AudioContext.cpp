@@ -188,10 +188,7 @@ AudioContext::AudioContext(bool isOffline)
     ++id;
 
     if (isOffline)
-    {
         updateThreadShouldRun = 1;
-        graphKeepAlive = 0;
-    }
 }
 
 AudioContext::AudioContext(bool isOffline, bool autoDispatchEvents)
@@ -204,10 +201,7 @@ AudioContext::AudioContext(bool isOffline, bool autoDispatchEvents)
     ++id;
 
     if (isOffline)
-    {
         updateThreadShouldRun = 1;
-        graphKeepAlive = 0;
-    }
 }
 
 bool AudioContext::isAutodispatchingEvents() const
@@ -219,9 +213,6 @@ bool AudioContext::isAutodispatchingEvents() const
 AudioContext::~AudioContext()
 {
     LOG_TRACE("Begin AudioContext::~AudioContext()");
-
-    if (!isOfflineContext())
-        graphKeepAlive = 0.25f;
 
     updateThreadShouldRun = 0;
     cv.notify_all();
@@ -303,7 +294,6 @@ void AudioContext::lazyInitialize()
             // The destination node's provideInput() method will now be called repeatedly to render audio.
             // Each time provideInput() is called, a portion of the audio stream is rendered.
 
-            graphKeepAlive = 0.25f;  // pump the graph for the first 0.25 seconds
             graphUpdateThread = std::thread(&AudioContext::update, this);
         }
 
@@ -796,42 +786,31 @@ void AudioContext::update()
     ASSERT(graphTickDurationMs);
     ASSERT(graphTickDurationUs);
 
-    // graphKeepAlive keeps the thread alive momentarily (letting tail tasks
-    // finish) even updateThreadShouldRun has been signaled.
-    while (updateThreadShouldRun != 0 || graphKeepAlive > 0)
+    // The thread runs until the context is destroyed (updateThreadShouldRun is then
+    // set to zero). It must not depend on the audio clock advancing: the clock
+    // stands still while the device starts up and while the context is suspended,
+    // and events queued then still have to be delivered afterwards.
+    while (updateThreadShouldRun != 0)
     {
         if (updateThreadShouldRun > 0)
             --updateThreadShouldRun;
 
-        // A `unique_lock` automatically acquires a lock on construction. The purpose of
-        // this mutex is to synchronize updates to the graph from the main thread,
-        // primarily through `connect(...)` and `disconnect(...)`.
-        std::unique_lock<std::mutex> lk;
-
         if (!m_isOfflineContext)
         {
-            lk = std::unique_lock<std::mutex>(m_updateMutex);
-            cv.wait_until(lk, std::chrono::steady_clock::now() + std::chrono::microseconds(5000)); // awake every five milliseconds
+            // Sleep until an event is queued, or for five milliseconds. The lock is
+            // released before any callback runs, so that a callback may call back
+            // into the context.
+            std::unique_lock<std::mutex> lk(m_updateMutex);
+            cv.wait_until(lk, std::chrono::steady_clock::now() + std::chrono::microseconds(5000));
         }
 
         if (m_internal->autoDispatchEvents)
             dispatchEvents();
-
-        {
-            const double now = currentTime();
-            const float delta = static_cast<float>(now - lastGraphUpdateTime);
-            if (delta <= 0.f) // no need to keep running if the graph is no longer updating
-                break;
-            lastGraphUpdateTime = static_cast<float>(now);
-            graphKeepAlive -= delta;
-        }
-
-        if (lk.owns_lock())
-            lk.unlock();
-
-        if (!updateThreadShouldRun)
-            break;
     }
+
+    // deliver what was queued while shutting down
+    if (!m_isOfflineContext && m_internal->autoDispatchEvents)
+        dispatchEvents();
 
     if (!m_isOfflineContext)
     {
