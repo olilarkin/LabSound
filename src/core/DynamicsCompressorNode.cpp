@@ -23,7 +23,7 @@ static AudioParamDescriptor s_dcParams[] = {
     {"threshold", "THRS", -24,  -100,  0},
     {"knee",      "KNEE",  30,     0, 40},
     {"ratio",     "RATE",  12,     1,  20},
-    {"reduction", "REDC",   0,   -20,  0},
+    {"reduction", "REDC",   0, -1000,  0},
     {"attack",    "ATCK",   0.003, 0,  1},
     {"release",   "RELS",   0.250, 0,  1},
     nullptr};
@@ -96,7 +96,10 @@ void DynamicsCompressorNode::process(ContextRenderLock &r, int bufferSize)
 
     m_dynamicsCompressor->process(r, input(0)->bus(r), outputBus, bufferSize, _self->_scheduler._renderOffset, _self->_scheduler._renderLength);
 
+    // reduction is a read-only value in the specification: the gain reduction
+    // currently applied, in dB (0 or negative).
     float reduction = m_dynamicsCompressor->parameterValue(DynamicsCompressor::ParamReduction);
+    m_reductionValue.store(reduction, std::memory_order_relaxed);
     m_reduction->setValue(reduction);
 }
 

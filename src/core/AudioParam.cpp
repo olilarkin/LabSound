@@ -49,7 +49,9 @@ void AudioParam::setValue(float value)
 
         // With automation scheduled, the timeline would overwrite m_value on the
         // next render; let it know the value was set, so the set takes effect.
-        m_timeline.setValueAtNextRender(value);
+        // (Checked first so that a plain set never takes the timeline's lock.)
+        if (m_timeline.hasValues())
+            m_timeline.setValueAtNextRender(value);
     }
 }
 

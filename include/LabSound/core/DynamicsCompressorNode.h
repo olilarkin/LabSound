@@ -5,6 +5,7 @@
 #ifndef DynamicsCompressorNode_h
 #define DynamicsCompressorNode_h
 
+#include <atomic>
 #include "LabSound/core/AudioNode.h"
 #include "LabSound/core/AudioParam.h"
 
@@ -45,6 +46,11 @@ public:
     std::shared_ptr<AudioParam> release() { return m_release; }
 
     // Amount by which the compressor is currently compressing the signal in decibels.
+    // The gain reduction currently applied by the compressor, in dB.
+    float reductionValue() const { return m_reductionValue.load(std::memory_order_relaxed); }
+
+    // The same value, published through a parameter for user interfaces. It is
+    // an output of the node: setting or automating it has no effect.
     std::shared_ptr<AudioParam> reduction() { return m_reduction; }
 
 private:
@@ -56,6 +62,7 @@ private:
     std::shared_ptr<AudioParam> m_knee;
     std::shared_ptr<AudioParam> m_ratio;
     std::shared_ptr<AudioParam> m_reduction;
+    std::atomic<float> m_reductionValue{0.f};
     std::shared_ptr<AudioParam> m_attack;
     std::shared_ptr<AudioParam> m_release;
 };
