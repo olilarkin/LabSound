@@ -32,8 +32,7 @@ namespace lab {
 enum class ConnectionOperationKind : int
 {
     Disconnect = 0,
-    Connect,
-    FinishDisconnect
+    Connect
 };
 
 struct PendingNodeConnection
@@ -43,7 +42,6 @@ struct PendingNodeConnection
     std::shared_ptr<AudioNode> source;
     int destIndex = 0;
     int srcIndex = 0;
-    float duration = 0.1f;
 
     PendingNodeConnection() = default;
     ~PendingNodeConnection() = default;
@@ -324,7 +322,6 @@ void AudioContext::handlePreRenderTasks(ContextRenderLock & r)
 
         // resolve node connections
         PendingNodeConnection node_connection;
-        std::vector<PendingNodeConnection> requeued_connections;
         while (m_internal->pendingNodeConnections.try_dequeue(node_connection))
         {
             switch (node_connection.type)
@@ -342,21 +339,10 @@ void AudioContext::handlePreRenderTasks(ContextRenderLock & r)
 
                 case ConnectionOperationKind::Disconnect:
                 {
-                    node_connection.type = ConnectionOperationKind::FinishDisconnect;
-                    requeued_connections.push_back(node_connection);  // save for later
                     // Removing a connection does not stop the node: it may feed other
                     // nodes, and it keeps its playback state (and must not fire onended).
-                }
-                break;
-
-                case ConnectionOperationKind::FinishDisconnect:
-                {
-                    if (node_connection.duration > 0)
-                    {
-                        node_connection.duration -= AudioNode::ProcessingSizeInFrames / sampleRate();
-                        requeued_connections.push_back(node_connection);
-                        continue;
-                    }
+                    // It takes effect in this quantum, in the order the calls were
+                    // made, so that a disconnect followed by a connect ends connected.
 
                     if (node_connection.source && node_connection.destination)
                     {
@@ -393,10 +379,6 @@ void AudioContext::handlePreRenderTasks(ContextRenderLock & r)
                 break;
             }
         }
-
-        // We have incompletely connected nodes, so next time the thread ticks we can re-check them
-        for (auto & sc : requeued_connections)
-            m_internal->pendingNodeConnections.enqueue(sc);
     }
 
     AudioSummingJunction::handleDirtyAudioSummingJunctions(r);
@@ -464,8 +446,7 @@ void AudioContext::disconnect(std::shared_ptr<AudioNode> destination, std::share
         throw std::out_of_range("Input index out of range");
     if (m_isOfflineContext)
     {
-        // See connect(); this also skips the two-phase FinishDisconnect fade (a realtime anti-click
-        // nicety) -- offline disconnects must be sample-exact.
+        // See connect().
         ContextGraphLock gLock(this, "AudioContext::disconnect(offline)");
         if (destination && source)
             AudioNodeInput::disconnect(gLock, destination->input(destIdx), source->output(srcIdx));
