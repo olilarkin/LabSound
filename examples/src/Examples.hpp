@@ -1782,6 +1782,7 @@ struct ex_waveshaper : public labsound_example
             //std::vector<float> curve = makeDistortionCurve(100.0f * i);
             makeDistortionCurveB(curve, n_samples, .25f * i + .5f);
             printf("B i %d curve[0] %f curve[44099] %f oversample none\n", i, curve[0], curve[44099]);
+            { std::vector<float> none; waveshaper->setCurve(none); }  // clear before replacing
             waveshaper->setCurve(curve);
             Wait(delay_time_ms);
         }
@@ -1790,6 +1791,7 @@ struct ex_waveshaper : public labsound_example
             // std::vector<float> curve = makeDistortionCurve(100.0f * i);
             makeDistortionCurveB(curve, n_samples, .25f * i + .5f);
             printf("B i %d curve[0] %f curve[44099] %f oversample 2x\n", i, curve[0], curve[44099]);
+            { std::vector<float> none; waveshaper->setCurve(none); }  // clear before replacing
             waveshaper->setCurve(curve);
             waveshaper->setOversample(lab::OverSampleType::_2X);
             Wait(delay_time_ms);
@@ -1799,6 +1801,7 @@ struct ex_waveshaper : public labsound_example
             // std::vector<float> curve = makeDistortionCurve(100.0f * i);
             makeDistortionCurveB(curve, n_samples, .25f * i + .5f);
             printf("B i %d curve[0] %f curve[44099] %f oversample 4X\n", i, curve[0], curve[44099]);
+            { std::vector<float> none; waveshaper->setCurve(none); }  // clear before replacing
             waveshaper->setCurve(curve);
             waveshaper->setOversample(lab::OverSampleType::_4X);
             Wait(delay_time_ms);
@@ -1808,6 +1811,7 @@ struct ex_waveshaper : public labsound_example
             // std::vector<float> curve = makeDistortionCurve(100.0f * i);
             makeDistortionCurveA(curve, n_samples, .25f * i + .5f);
             printf("A i %d curve[0] %f curve[44099] %f oversample none\n", i, curve[0], curve[44099]);
+            { std::vector<float> none; waveshaper->setCurve(none); }  // clear before replacing
             waveshaper->setCurve(curve);
             Wait(delay_time_ms);
         }

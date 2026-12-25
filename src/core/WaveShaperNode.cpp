@@ -73,6 +73,13 @@ void WaveShaperNode::setCurve(std::vector<float> & curve)
         throw std::invalid_argument("WaveShaperNode curve must have at least 2 points");
 
     std::lock_guard<std::mutex> lock(_curveMutex);
+
+    // InvalidStateError in the specification: a curve cannot be replaced by
+    // another one directly; it has to be cleared (set to an empty curve) first.
+    if (m_curveIsSet && !curve.empty())
+        throw std::logic_error("WaveShaperNode: the curve is already set; clear it with an empty curve before setting another");
+
+    m_curveIsSet = !curve.empty();
     m_newCurve = curve;
     _newCurveReady = 1;
 }

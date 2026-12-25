@@ -29,7 +29,8 @@ public:
     virtual const char* name() const override { return static_name(); }
     static AudioNodeDescriptor * desc();
 
-    // copies the curve
+    // copies the curve. An empty curve clears it. Throws std::logic_error if a
+    // curve is already set: clear it first.
     void setCurve(std::vector<float> & curve);
     void setOversample(OverSampleType oversample) { m_oversample = oversample; }
     OverSampleType oversample() const { return m_oversample; }
@@ -48,6 +49,7 @@ protected:
     std::vector<float> m_curve;
     std::vector<float> m_newCurve;
     std::atomic<int> _newCurveReady{0};
+    bool m_curveIsSet = false;  // as the caller sees it; guarded by _curveMutex
 
     // Oversampling.
     // One set of resamplers per channel (the resamplers keep per-stream history),

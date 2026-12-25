@@ -84,6 +84,9 @@ void DiodeNode::_precalc()
         wsCurve[i] = v;
     }
 
+    // a curve has to be cleared before it can be replaced
+    std::vector<float> none;
+    setCurve(none);
     setCurve(wsCurve);
 }
 
