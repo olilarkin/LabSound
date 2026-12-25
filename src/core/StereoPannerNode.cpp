@@ -123,7 +123,7 @@ public:
         }
     }
 
-    // Handle de-zippered panning to a target value.
+    // Handle panning to a constant value.
     virtual void panToTargetValue(const AudioBus * inputBus, AudioBus * outputBus, float panValue, size_t framesToProcess)
     {
         size_t numberOfInputChannels = inputBus->numberOfChannels();
@@ -153,12 +153,9 @@ public:
 
         float targetPan = clampTo(panValue, -1.f, 1.f);
 
-        // Don't de-zipper on first render call.
-        if (m_isFirstRender)
-        {
-            m_isFirstRender = false;
-            m_pan = targetPan;
-        }
+        // The specification has no de-zippering: the pan value applies at once.
+        m_isFirstRender = false;
+        m_pan = targetPan;
 
         double gainL, gainR, panRadian;
         const double smoothingConstant = m_smoothingConstant;
