@@ -156,6 +156,27 @@ void WaveShaperNode::processCurve4x(const float * source, float * destination, i
     osa->m_downSampler->process(tempP, destination, framesToProcess * 2);
 }
 
+// Oversampling passes the signal through linear-phase filters on the way up and
+// on the way down; their delay is the node's latency.
+double WaveShaperNode::latencyTime(ContextRenderLock & r) const
+{
+    const OverSampleType type = m_oversample;
+    if (type == OverSampleType::NONE || !r.context() || !(r.context()->sampleRate() > 0))
+        return 0;
+
+    // in frames at the rate each filter runs at; they do not depend on the node
+    static const double up = static_cast<double>(UpSampler(AudioNode::ProcessingSizeInFrames).latencyFrames());
+    static const double down = static_cast<double>(DownSampler(AudioNode::ProcessingSizeInFrames * 2).latencyFrames());
+
+    // 2x: up to twice the rate and back. 4x: the same pair again inside it, at
+    // twice the rate, so half as long in frames of the context.
+    double frames = up + down;
+    if (type == OverSampleType::_4X)
+        frames += (up + down) / 2;
+
+    return frames / r.context()->sampleRate();
+}
+
 void WaveShaperNode::process(ContextRenderLock & r, int bufferSize)
 {
     if (_newCurveReady)

@@ -43,7 +43,8 @@ protected:
     void processCurve(const float * source, float * destination, int framesToProcess);
     virtual double tailTime(ContextRenderLock& r) const override { return 0.; }
     virtual bool goesInactiveWithoutInput() const override { return true; }
-    virtual double latencyTime(ContextRenderLock& r) const override { return 0.; }
+    // the delay of the oversampling filters, when oversampling
+    virtual double latencyTime(ContextRenderLock& r) const override;
 
     std::mutex _curveMutex;
     
