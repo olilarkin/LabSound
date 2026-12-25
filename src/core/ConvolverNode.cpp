@@ -39,7 +39,8 @@ int sp_ftbl_bind(sp_data * sp, sp_ftbl ** ft, SPFLOAT * tbl, size_t size);
 //
 // Empirical gain calibration tested across many impulse responses to ensure
 // perceived volume is same as dry (unprocessed) signal
-const float GainCalibration = -58;
+// The specification gives this constant as a linear gain of 0.00125.
+const float GainCalibration = 0.00125f;
 const float GainCalibrationSampleRate = 44100;
 
 // A minimum power value to when normalizing a silent (or very quiet) impulse response
@@ -68,7 +69,7 @@ static float calculateNormalizationScale(AudioBus * response)
 
     float scale = 1 / power;
 
-    scale *= powf(10, GainCalibration * 0.05f);  // calibrate to make perceived volume same as unprocessed
+    scale *= GainCalibration;  // calibrate to make perceived volume same as unprocessed
 
     // Scale depends on sample-rate.
     if (response->sampleRate())
