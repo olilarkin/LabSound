@@ -178,7 +178,13 @@ void DynamicsCompressor::process(ContextRenderLock & r, const AudioBus * sourceB
     float releaseZone3 = parameterValue(ParamReleaseZone3);
     float releaseZone4 = parameterValue(ParamReleaseZone4);
 
-    // Apply compression to the pre-filtered signal. The processing is performed in place.
+    // Apply compression to the pre-filtered signal. The processing is performed in place:
+    // the pre-emphasised signal is in the destination channels, so that is what
+    // the kernel must read. (Reading the source channels here bypassed the
+    // pre-emphasis, while the de-emphasis below was still applied.)
+    for (int i = 0; i < numberOfDestChannels; ++i)
+        m_sourceChannels[i] = m_destinationChannels[i];
+
     m_compressor.process(r,
                          m_sourceChannels.get(),
                          m_destinationChannels.get(),
