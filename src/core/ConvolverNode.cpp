@@ -228,6 +228,7 @@ void ConvolverNode::_activateNewImpulse()
 
     // (re)activate through the scheduler directly: this runs every time an
     // impulse is set, and the public start() is single-shot.
+    _sourceStarted = true;
     _self->_scheduler.start(0);
 }
 

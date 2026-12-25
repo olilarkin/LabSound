@@ -53,6 +53,8 @@ public:
     {
         if (when < 0)
             throw std::out_of_range("stop time must not be negative");
+        if (!_sourceStarted)
+            throw std::runtime_error("AudioScheduledSourceNode::stop called before start");
         _self->_scheduler.stop(when);
     }
 
