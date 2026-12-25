@@ -34,6 +34,9 @@ ChannelSplitterNode::ChannelSplitterNode(AudioContext & ac, int numberOfOutputs_
     _self->m_channelCount = numberOfOutputs_;
     _self->m_channelCountMode = ChannelCountMode::Explicit;
     _self->m_channelInterpretation = ChannelInterpretation::Discrete;
+    _self->m_channelCountFixed = true;
+    _self->m_channelCountModeFixed = true;
+    _self->m_channelInterpretationFixed = true;
 
     addInput(std::unique_ptr<AudioNodeInput>(new AudioNodeInput(this)));
     ChannelSplitterNode::addOutputs(numberOfOutputs_);

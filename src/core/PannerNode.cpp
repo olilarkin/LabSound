@@ -164,6 +164,8 @@ PannerNode::PannerNode(AudioContext & ac)
     // Node-specific default mixing rules.
     _self->m_channelCount = 2;
     _self->m_channelCountMode = ChannelCountMode::ClampedMax;
+    _self->m_channelCountLimit = 2;
+    _self->m_maxModeNotAllowed = true;
     _self->m_channelInterpretation = ChannelInterpretation::Speakers;
 
     initialize();

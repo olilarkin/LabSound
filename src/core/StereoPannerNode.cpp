@@ -257,6 +257,8 @@ StereoPannerNode::StereoPannerNode(AudioContext& ac)
     // wider is down-mixed to stereo.
     _self->m_channelCount = 2;
     _self->m_channelCountMode = ChannelCountMode::ClampedMax;
+    _self->m_channelCountLimit = 2;
+    _self->m_maxModeNotAllowed = true;
     _self->m_channelInterpretation = ChannelInterpretation::Speakers;
 
     addInput(std::unique_ptr<AudioNodeInput>(new AudioNodeInput(this)));

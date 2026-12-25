@@ -516,6 +516,15 @@ void AudioNode::setChannelCount(ContextGraphLock & g, int channelCount)
     if (channelCount < 1 || channelCount > 32)
         throw std::out_of_range("channelCount must be between 1 and 32");
 
+    // InvalidStateError: the channel count of a merger or a splitter is fixed
+    if (_self->m_channelCountFixed && channelCount != _self->m_channelCount)
+        throw std::logic_error("The channelCount of this node cannot be changed");
+
+    // NotSupportedError: panners, the convolver and the compressor work on mono
+    // or stereo only
+    if (channelCount > _self->m_channelCountLimit)
+        throw std::out_of_range("channelCount is greater than this node supports");
+
     // IndexSizeError in the specification: a destination node cannot be given
     // more channels than its device has (maxChannelCount).
     if (channelCount > _self->m_maxChannelCount)
@@ -544,12 +553,28 @@ void AudioNode::setChannelCountMode(ContextGraphLock & g, ChannelCountMode mode)
         throw std::invalid_argument("Invalid channelCountMode");
     }
 
+    // InvalidStateError: the mode of a merger or a splitter is fixed
+    if (_self->m_channelCountModeFixed && mode != _self->m_channelCountMode)
+        throw std::logic_error("The channelCountMode of this node cannot be changed");
+
+    // NotSupportedError: panners, the convolver and the compressor cannot be "max"
+    if (_self->m_maxModeNotAllowed && mode == ChannelCountMode::Max)
+        throw std::invalid_argument("The channelCountMode of this node cannot be Max");
+
     if (_self->m_channelCountMode != mode)
     {
         _self->m_channelCountMode = mode;
         for (auto& input : _self->m_inputs)
             input->changedOutputs(g);
     }
+}
+
+void AudioNode::setChannelInterpretation(ChannelInterpretation interpretation)
+{
+    // InvalidStateError: a splitter is always "discrete"
+    if (_self->m_channelInterpretationFixed && interpretation != _self->m_channelInterpretation)
+        throw std::logic_error("The channelInterpretation of this node cannot be changed");
+    _self->m_channelInterpretation = interpretation;
 }
 
 void AudioNode::processIfNecessary(ContextRenderLock & r, int bufferSize)

@@ -41,6 +41,8 @@ ChannelMergerNode::ChannelMergerNode(AudioContext & ac, int numberOfInputs_)
     // than having everything but its first channel dropped.
     _self->m_channelCount = 1;
     _self->m_channelCountMode = ChannelCountMode::Explicit;
+    _self->m_channelCountFixed = true;
+    _self->m_channelCountModeFixed = true;
     _self->m_channelInterpretation = ChannelInterpretation::Speakers;
 
     addInputs(numberOfInputs_);

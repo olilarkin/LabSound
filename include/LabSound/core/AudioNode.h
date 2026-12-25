@@ -104,6 +104,14 @@ protected:
 
         int m_maxChannelCount{ 32 };  // the destination node: what its device has
 
+        // The constraints the specification puts on particular nodes
+        // (set by their constructors).
+        int m_channelCountLimit{ 32 };            // panner, stereo panner, convolver, compressor: 2
+        bool m_maxModeNotAllowed{ false };         // the same nodes: channelCountMode cannot be "max"
+        bool m_channelCountFixed{ false };         // merger, splitter
+        bool m_channelCountModeFixed{ false };     // merger, splitter
+        bool m_channelInterpretationFixed{ false };  // splitter
+
         ChannelCountMode m_channelCountMode{ ChannelCountMode::Max };
         ChannelInterpretation m_channelInterpretation{ ChannelInterpretation::Speakers };
 
@@ -243,8 +251,7 @@ public :
 
     ChannelInterpretation channelInterpretation() const {
         return _self->m_channelInterpretation; }
-    void setChannelInterpretation(ChannelInterpretation interpretation) {
-        _self->m_channelInterpretation = interpretation; }
+    void setChannelInterpretation(ChannelInterpretation interpretation);
 
     //--------------------------------------------------
     // parameters and settings
