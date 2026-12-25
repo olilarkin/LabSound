@@ -344,17 +344,8 @@ void AudioContext::handlePreRenderTasks(ContextRenderLock & r)
                 {
                     node_connection.type = ConnectionOperationKind::FinishDisconnect;
                     requeued_connections.push_back(node_connection);  // save for later
-                    if (node_connection.source)
-                    {
-                        // if source and destination are specified, then don't ramp out the destination
-                        // source will be completely disconnected
-                        node_connection.source->scheduleDisconnect();
-                    }
-                    else if (node_connection.destination)
-                    {
-                        // destination will be completely disconnected
-                        node_connection.destination->scheduleDisconnect();
-                    }
+                    // Removing a connection does not stop the node: it may feed other
+                    // nodes, and it keeps its playback state (and must not fire onended).
                 }
                 break;
 
