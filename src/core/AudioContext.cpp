@@ -541,8 +541,8 @@ void AudioContext::connectParam(std::shared_ptr<AudioParam> param, std::shared_p
         throw std::invalid_argument("No parameter specified");
     if (!driver)
         throw std::invalid_argument("No driving node supplied");
-    if (index >= driver->numberOfOutputs())
-        throw std::out_of_range("Output index greater than available outputs on the driver");
+    if (index < 0 || index >= driver->numberOfOutputs())
+        throw std::out_of_range("Output index out of range on the driver");
     if (m_isOfflineContext)
     {
         // See connect().
@@ -579,9 +579,11 @@ void AudioContext::disconnectParam(std::shared_ptr<AudioParam> param, std::share
 {
     if (!param)
         throw std::invalid_argument("No parameter specified");
+    if (!driver)
+        throw std::invalid_argument("No driving node supplied");
 
-    if (index >= driver->numberOfOutputs())
-        throw std::out_of_range("Output index greater than available outputs on the driver");
+    if (index < 0 || index >= driver->numberOfOutputs())
+        throw std::out_of_range("Output index out of range on the driver");
 
     if (m_isOfflineContext)
     {
