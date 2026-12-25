@@ -252,6 +252,13 @@ StereoPannerNode::StereoPannerNode(AudioContext& ac)
 {
     m_sampleAccuratePanValues.reset(new AudioFloatArray(AudioNode::ProcessingSizeInFrames));
 
+    // The panning algorithm is defined for mono and stereo input only: the spec
+    // gives this node channelCount 2 with clamped-max mode, so that anything
+    // wider is down-mixed to stereo.
+    _self->m_channelCount = 2;
+    _self->m_channelCountMode = ChannelCountMode::ClampedMax;
+    _self->m_channelInterpretation = ChannelInterpretation::Speakers;
+
     addInput(std::unique_ptr<AudioNodeInput>(new AudioNodeInput(this)));
 
     m_stereoPanner.reset(new Spatializer(ac.sampleRate(), Spatializer::PanningModelEqualPower));
