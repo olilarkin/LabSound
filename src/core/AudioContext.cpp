@@ -560,6 +560,8 @@ void AudioContext::connectParam(std::shared_ptr<AudioParam> param, std::shared_p
 void AudioContext::connectParam(std::shared_ptr<AudioNode> destinationNode, char const*const parameterName,
                                 std::shared_ptr<AudioNode> driver, int index)
 {
+    if (!destinationNode)
+        throw std::invalid_argument("No destination node specified");
     if (!parameterName)
         throw std::invalid_argument("No parameter specified");
 
@@ -567,13 +569,9 @@ void AudioContext::connectParam(std::shared_ptr<AudioNode> destinationNode, char
     if (!param)
         throw std::invalid_argument("Parameter not found on node");
 
-    if (!driver)
-        throw std::invalid_argument("No driving node supplied");
-
-    if (index >= driver->numberOfOutputs())
-        throw std::out_of_range("Output index greater than available outputs on the driver");
-
-    m_internal->pendingParamConnections.enqueue({ConnectionOperationKind::Connect, param, driver, index});
+    // Share the by-param overload so that offline contexts apply the edit
+    // synchronously here too, in order with every other graph edit.
+    connectParam(param, driver, index);
 }
 
 
