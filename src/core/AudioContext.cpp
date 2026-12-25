@@ -1239,6 +1239,16 @@ void AudioContext::close()
     }
 
     _destinationNode.reset();
+
+    // A closed context has no more events to deliver either: stop its update
+    // thread now instead of leaving it to the destructor. (Unless close() was
+    // called from a callback on that very thread, which cannot join itself.)
+    updateThreadShouldRun = 0;
+    cv.notify_all();
+    if (graphUpdateThread.joinable() && graphUpdateThread.get_id() != std::this_thread::get_id())
+        graphUpdateThread.join();
+
+    uninitialize();
 }
 
 void AudioContext::debugTraverse(AudioNode * root)
