@@ -113,26 +113,27 @@ AudioChannel * AudioBus::channelByType(Channel channelType)
             }
 
         case Channels::Quad:
+            // quad is L R SL SR: the surround channels are at 2 and 3, not at
+            // their 5.1 positions (4 and 5), which are out of range here
             switch (channelType)
             {
-                case Channel::Left:
-                case Channel::Right:
-                case Channel::SurroundLeft:
-                case Channel::SurroundRight:
-                    return channel(static_cast<int>(channelType));
+                case Channel::Left: return channel(0);
+                case Channel::Right: return channel(1);
+                case Channel::SurroundLeft: return channel(2);
+                case Channel::SurroundRight: return channel(3);
                 default:
                     return 0;
             }
 
         case Channels::Surround_5_0:
+            // 5.0 is L R C SL SR: there is no LFE, so the surrounds are at 3 and 4
             switch (channelType)
             {
-                case Channel::Left:
-                case Channel::Right:
-                case Channel::Center:
-                case Channel::SurroundLeft:
-                case Channel::SurroundRight:
-                    return channel(static_cast<int>(channelType));
+                case Channel::Left: return channel(0);
+                case Channel::Right: return channel(1);
+                case Channel::Center: return channel(2);
+                case Channel::SurroundLeft: return channel(3);
+                case Channel::SurroundRight: return channel(4);
                 default:
                     return 0;
             }
