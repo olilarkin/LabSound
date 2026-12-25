@@ -58,15 +58,33 @@ protected:
     std::shared_ptr<AudioSetting> _normalize;
     std::shared_ptr<AudioSetting> _impulseResponseClip;
 
+    // One convolution stream: one input signal convolved with one channel of the
+    // impulse response. The first HeadLength samples of the response are applied
+    // directly, so that the output has no latency; the rest goes through the
+    // partitioned FFT convolver, whose inherent delay of one partition
+    // (HeadLength samples) is exactly where that part of the response belongs.
     struct ReverbKernel
     {
+        enum { HeadLength = 128 };
+
         ReverbKernel() = default;
         ReverbKernel(ReverbKernel && rh) noexcept;
         ~ReverbKernel();
+
+        float process(sp_data * sp, float in);
+
         sp_conv * conv = nullptr;
         sp_ftbl * ft = nullptr;
+        std::vector<float> head;      // the first samples of the response
+        std::vector<float> history;   // the most recent input samples, a ring
+        int historyIndex = 0;
+        std::shared_ptr<AudioBus> impulse;  // keeps the (scaled) response alive
     };
-    std::vector<ReverbKernel> _kernels;  // one per impulse response channel
+    // 1-channel response: two kernels, one per input channel.
+    // 2-channel response: left and right. 4-channel response (true stereo): LL, LR, RL, RR.
+    std::vector<ReverbKernel> _kernels;
+    int _impulseChannels = 0;          // of _kernels (audio thread)
+    int _pendingImpulseChannels = 0;   // of _pending_kernels
     std::vector<ReverbKernel> _pending_kernels; // new kernels when an impulse has been computed
     bool _swap_ready;
     std::mutex _kernel_mutex;
