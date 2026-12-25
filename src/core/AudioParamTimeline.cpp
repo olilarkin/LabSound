@@ -146,10 +146,14 @@ void AudioParamTimeline::cancelScheduledValues(double startTime)
     requireNonNegativeTime(startTime, "cancelScheduledValues: time must not be negative");
     std::lock_guard<std::mutex> lock(m_eventsMutex);
 
-    // Remove all events starting at startTime.
+    // Remove all events at or after startTime. A setValueCurve is removed as a
+    // whole when startTime falls anywhere inside its [T0, T0 + Td] interval.
     for (unsigned i = 0; i < m_events.size(); ++i)
     {
-        if (m_events[i].time() >= startTime)
+        const bool curveInProgress = m_events[i].type() == ParamEvent::SetValueCurve
+                                     && startTime <= m_events[i].time() + m_events[i].duration();
+
+        if (m_events[i].time() >= startTime || curveInProgress)
         {
             m_events.erase(m_events.begin() + i, m_events.end());
             break;
