@@ -23,6 +23,7 @@
 #include "internal/HRTFPanner.h"
 #include "internal/Panner.h"
 
+#include <algorithm>
 #include <stdexcept>
 using namespace std;
 
@@ -273,6 +274,18 @@ void PannerNode::process(ContextRenderLock & r, int bufferSize)
     }
 
 
+    // The positions and orientations of the panner and of the listener are a-rate
+    // parameters. When any of them is automated or driven by a signal, the
+    // equal-power model is evaluated for every sample frame. (The HRTF model
+    // cross-fades between measured responses and is evaluated once per quantum.)
+    if (curr == PanningModel::EQUALPOWER && bufferSize <= AudioNode::ProcessingSizeInFrames
+        && destination->numberOfChannels() == 2
+        && (source->numberOfChannels() == 1 || source->numberOfChannels() == 2)
+        && processSampleAccurate(r, source, destination, bufferSize))
+    {
+        return;
+    }
+
     // Apply the panning effect.
     double azimuth;
     double elevation;
@@ -363,26 +376,12 @@ PannerNode::DistanceModel PannerNode::distanceModel()
     return static_cast<PannerNode::DistanceModel>(m_distanceModel->valueUint32());
 }
 
-void PannerNode::getAzimuthElevation(ContextRenderLock & r, double * outAzimuth, double * outElevation)
+// The azimuth and elevation, in degrees, of a source as the listener hears it.
+static void azimuthElevation(FloatPoint3D listenerPosition, FloatPoint3D sourceListener,
+                             FloatPoint3D listenerForward, FloatPoint3D listenerUp,
+                             double * outAzimuth, double * outElevation)
 {
-    // FIXME: we should cache azimuth and elevation (if possible), so we only re-calculate if a change has been made.
-
     double azimuth = 0.0;
-
-    auto listener = r.context()->listener();
-
-    // Calculate the source-listener vector
-    /// @fixme these values should be per sample, not per quantum
-    FloatPoint3D listenerPosition = {
-        listener->positionX()->finalValue(r),
-        listener->positionY()->finalValue(r),
-        listener->positionZ()->finalValue(r)};
-
-    /// @fixme these values should be per sample, not per quantum
-    FloatPoint3D sourceListener = {
-        positionX()->finalValue(r),
-        positionY()->finalValue(r),
-        positionZ()->finalValue(r)};
 
     sourceListener = sourceListener - listenerPosition;
 
@@ -401,17 +400,7 @@ void PannerNode::getAzimuthElevation(ContextRenderLock & r, double * outAzimuth,
     sourceListener = normalize(sourceListener);
 
     // Align axes
-    /// @fixme these values should be per sample, not per quantum
-    FloatPoint3D listenerFront = normalize(FloatPoint3D{
-        listener->forwardX()->finalValue(r),
-        listener->forwardY()->finalValue(r),
-        listener->forwardZ()->finalValue(r)});
-
-    /// @fixme these values should be per sample, not per quantum
-    FloatPoint3D listenerUp = {
-        listener->upX()->finalValue(r),
-        listener->upY()->finalValue(r),
-        listener->upZ()->finalValue(r)};
+    FloatPoint3D listenerFront = normalize(listenerForward);
 
     FloatPoint3D listenerRight = cross(listenerFront, listenerUp);
 
@@ -461,6 +450,35 @@ void PannerNode::getAzimuthElevation(ContextRenderLock & r, double * outAzimuth,
         *outAzimuth = azimuth;
     if (outElevation)
         *outElevation = elevation;
+}
+
+void PannerNode::getAzimuthElevation(ContextRenderLock & r, double * outAzimuth, double * outElevation)
+{
+    auto listener = r.context()->listener();
+
+    // one value per quantum; process() uses the per-sample path instead when any
+    // of these is automated or driven by a signal
+    FloatPoint3D listenerPosition = {
+        listener->positionX()->finalValue(r),
+        listener->positionY()->finalValue(r),
+        listener->positionZ()->finalValue(r)};
+
+    FloatPoint3D sourcePosition = {
+        positionX()->finalValue(r),
+        positionY()->finalValue(r),
+        positionZ()->finalValue(r)};
+
+    FloatPoint3D listenerForward = {
+        listener->forwardX()->finalValue(r),
+        listener->forwardY()->finalValue(r),
+        listener->forwardZ()->finalValue(r)};
+
+    FloatPoint3D listenerUp = {
+        listener->upX()->finalValue(r),
+        listener->upY()->finalValue(r),
+        listener->upZ()->finalValue(r)};
+
+    azimuthElevation(listenerPosition, sourcePosition, listenerForward, listenerUp, outAzimuth, outElevation);
 }
 
 float PannerNode::dopplerRate(ContextRenderLock & r)
@@ -534,6 +552,121 @@ float PannerNode::dopplerRate(ContextRenderLock & r)
     }
 
     return static_cast<float>(dopplerShift);
+}
+
+// Equal-power panning with every position and orientation evaluated per sample
+// frame. Returns false, having done nothing, if none of them varies within the
+// quantum.
+bool PannerNode::processSampleAccurate(ContextRenderLock & r, AudioBus * source, AudioBus * destination, int bufferSize)
+{
+    auto listener = r.context()->listener();
+
+    std::shared_ptr<AudioParam> params[15] = {
+        positionX(), positionY(), positionZ(),
+        orientationX(), orientationY(), orientationZ(),
+        listener->positionX(), listener->positionY(), listener->positionZ(),
+        listener->forwardX(), listener->forwardY(), listener->forwardZ(),
+        listener->upX(), listener->upY(), listener->upZ()};
+
+    bool any = false;
+    for (auto & p : params)
+        any = any || (p && p->hasSampleAccurateValues());
+    if (!any)
+        return false;
+
+    float values[15][AudioNode::ProcessingSizeInFrames];
+    for (int p = 0; p < 15; ++p)
+    {
+        if (params[p]->hasSampleAccurateValues())
+            params[p]->calculateSampleAccurateValues(r, values[p], bufferSize);
+        else
+            std::fill(values[p], values[p] + bufferSize, params[p]->finalValue(r));
+    }
+
+    const int offset = _self->_scheduler._renderOffset;
+    const int end = std::min(bufferSize, offset + _self->_scheduler._renderLength);
+    const bool mono = source->numberOfChannels() == 1;
+
+    const float * sourceL = source->channelByType(Channel::Left)->data();
+    const float * sourceR = mono ? sourceL : source->channelByType(Channel::Right)->data();
+    float * destinationL = destination->channelByType(Channel::Left)->mutableData();
+    float * destinationR = destination->channelByType(Channel::Right)->mutableData();
+    if (!sourceL || !sourceR || !destinationL || !destinationR)
+        return false;
+
+    double gainL = 0, gainR = 0, totalGain = 1, distanceGain = 1, coneGain = 1;
+    bool leftHalf = true;  // the azimuth, folded to the front, is to the left
+
+    for (int i = offset; i < end; ++i)
+    {
+        // the geometry is only worked out again when something has moved
+        bool moved = i == offset;
+        for (int p = 0; p < 15 && !moved; ++p)
+            moved = values[p][i] != values[p][i - 1];
+
+        if (moved)
+        {
+            const FloatPoint3D position = {values[0][i], values[1][i], values[2][i]};
+            const FloatPoint3D orientation = {values[3][i], values[4][i], values[5][i]};
+            const FloatPoint3D listenerPosition = {values[6][i], values[7][i], values[8][i]};
+            const FloatPoint3D listenerForward = {values[9][i], values[10][i], values[11][i]};
+            const FloatPoint3D listenerUp = {values[12][i], values[13][i], values[14][i]};
+
+            double azimuth = 0, elevation = 0;
+            azimuthElevation(listenerPosition, position, listenerForward, listenerUp, &azimuth, &elevation);
+
+            // as in EqualPowerPanner: clamp, then alias the azimuths behind the
+            // listener to the front
+            azimuth = std::max(-180.0, std::min(180.0, azimuth));
+            if (azimuth < -90)
+                azimuth = -180 - azimuth;
+            else if (azimuth > 90)
+                azimuth = 180 - azimuth;
+
+            leftHalf = azimuth <= 0;
+            double panPosition;
+            if (mono)
+                panPosition = (azimuth + 90) / 180;
+            else
+                panPosition = leftHalf ? (azimuth + 90) / 90 : azimuth / 90;
+
+            gainL = cos(0.5 * static_cast<double>(LAB_PI) * panPosition);
+            gainR = sin(0.5 * static_cast<double>(LAB_PI) * panPosition);
+
+            distanceGain = m_distanceEffect->gain(magnitude(position - listenerPosition));
+            coneGain = m_coneEffect->gain(position, orientation, listenerPosition);
+            totalGain = distanceGain * coneGain;
+        }
+
+        const float inputL = sourceL[i];
+        const float inputR = sourceR[i];
+        if (mono)
+        {
+            destinationL[i] = static_cast<float>(inputL * gainL * totalGain);
+            destinationR[i] = static_cast<float>(inputL * gainR * totalGain);
+        }
+        else if (leftHalf)
+        {
+            destinationL[i] = static_cast<float>((inputL + inputR * gainL) * totalGain);
+            destinationR[i] = static_cast<float>(inputR * gainR * totalGain);
+        }
+        else
+        {
+            destinationL[i] = static_cast<float>(inputL * gainL * totalGain);
+            destinationR[i] = static_cast<float>((inputR + inputL * gainR) * totalGain);
+        }
+    }
+
+    destination->clearSilentFlag();
+
+    // leave the per-quantum path, should it take over, where this one ended
+    m_lastGain = static_cast<float>(totalGain);
+    m_distanceGain->setValue(static_cast<float>(distanceGain));
+    m_coneGain->setValue(static_cast<float>(coneGain));
+    if (m_panner)
+        m_panner->reset();
+
+    return true;
 }
 
 float PannerNode::distanceConeGain(ContextRenderLock & r)

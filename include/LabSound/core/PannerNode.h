@@ -125,6 +125,7 @@ public:
     void setConeOuterGain(float angle);
 
     void getAzimuthElevation(ContextRenderLock & r, double * outAzimuth, double * outElevation);
+    bool processSampleAccurate(ContextRenderLock & r, AudioBus * source, AudioBus * destination, int bufferSize);
     float dopplerRate(ContextRenderLock & r);
 
     // Accessors for dynamically calculated gain values.
