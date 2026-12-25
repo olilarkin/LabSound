@@ -92,12 +92,11 @@ void DynamicsCompressorNode::process(ContextRenderLock &r, int bufferSize)
     const bool automaticMakeupGain = m_automaticMakeupGain.load();
     m_dynamicsCompressor->setMakeupGain(automaticMakeupGain, automaticMakeupGain ? 0.f : m_makeupGain->finalValue(r));
 
-    int numberOfSourceChannels = input(0)->numberOfChannels(r);
-    int numberOfActiveBusChannels = input(0)->bus(r)->numberOfChannels();
-    if (numberOfActiveBusChannels != numberOfSourceChannels)
-    {
-        checkNumberOfChannelsForInput(r, input(0).get());
-    }
+    // The input's bus has been pulled and mixed for this quantum: it is what the
+    // compressor works on. (This used to compare its channel count with the
+    // input's nominal one and rebuild the bus on a difference, which replaced the
+    // audio just pulled with silence.)
+    const int numberOfActiveBusChannels = input(0)->bus(r)->numberOfChannels();
 
     int numberOfDestChannels = output(0)->numberOfChannels();
     if (numberOfDestChannels != numberOfActiveBusChannels)
