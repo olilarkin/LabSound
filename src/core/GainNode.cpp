@@ -53,6 +53,13 @@ void GainNode::process(ContextRenderLock &r, int bufferSize)
 
     if (!isInitialized() || !input(0)->isConnected())
     {
+        // Nothing is feeding the node: its output is a single channel of
+        // silence, not silence in as many channels as its last input had.
+        if (outputBus->numberOfChannels() != 1)
+        {
+            output(0)->setNumberOfChannels(r, 1);
+            outputBus = output(0)->bus(r);
+        }
         outputBus->zero();
         return;
     }
