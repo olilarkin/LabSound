@@ -56,13 +56,13 @@ DynamicsCompressorNode::~DynamicsCompressorNode()
 
 void DynamicsCompressorNode::process(ContextRenderLock &r, int bufferSize)
 {
-    /// @fixme these values should be per sample, not per quantum
-    /// -or- they should be settings if they don't vary per sample
-    float threshold = m_threshold->value();
-    float knee = m_knee->value();
-    float ratio = m_ratio->value();
-    float attack = m_attack->value();
-    float release = m_release->value();
+    // k-rate parameters: one computed value per quantum, including automation
+    // and connected inputs.
+    float threshold = m_threshold->finalValue(r);
+    float knee = m_knee->finalValue(r);
+    float ratio = m_ratio->finalValue(r);
+    float attack = m_attack->finalValue(r);
+    float release = m_release->finalValue(r);
 
     m_dynamicsCompressor->setParameterValue(DynamicsCompressor::ParamThreshold, threshold);
     m_dynamicsCompressor->setParameterValue(DynamicsCompressor::ParamKnee, knee);
