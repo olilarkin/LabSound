@@ -81,6 +81,7 @@ protected:
     struct Internal {
         explicit Internal(AudioContext & ac);
         
+        AudioContext * _context = nullptr;  // the context the node was made for; identity only, never dereferenced
         AudioNodeScheduler _scheduler;
 
         std::vector<std::shared_ptr<AudioNodeInput>> m_inputs;

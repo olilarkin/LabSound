@@ -30,7 +30,8 @@ namespace lab
 {
 
 AudioNode::Internal::Internal(AudioContext & ac)
-:  _scheduler(ac.sampleRate())
+:  _context(&ac)
+,  _scheduler(ac.sampleRate())
 {}
 
 // static

@@ -600,6 +600,9 @@ void AudioContext::connect(std::shared_ptr<AudioNode> destination, std::shared_p
         throw std::out_of_range("Output index out of range");
     if (destIdx < 0 || destIdx >= destination->numberOfInputs())
         throw std::out_of_range("Input index out of range");
+    // InvalidAccessError in the specification
+    if (source->_self->_context != this || destination->_self->_context != this)
+        throw std::invalid_argument("Cannot connect nodes that belong to another AudioContext");
     m_internal->retain(destination, nullptr, source, destIdx, srcIdx);
     if (m_isOfflineContext)
     {
@@ -719,6 +722,8 @@ void AudioContext::connectParam(std::shared_ptr<AudioParam> param, std::shared_p
         throw std::invalid_argument("No driving node supplied");
     if (index < 0 || index >= driver->numberOfOutputs())
         throw std::out_of_range("Output index out of range on the driver");
+    if (driver->_self->_context != this)
+        throw std::invalid_argument("Cannot connect a node that belongs to another AudioContext");
     m_internal->retain(nullptr, param, driver, 0, index);
     if (m_isOfflineContext)
     {
