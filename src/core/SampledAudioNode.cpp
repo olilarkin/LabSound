@@ -21,6 +21,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <stdexcept>
 using namespace lab;
 
 namespace lab {
@@ -134,6 +135,13 @@ namespace lab {
     // All the start() and schedule() overloads end up here.
     void SampledAudioNode::enqueueVoice(double when, bool whenIsRelative, double grainOffset, double grainDuration, int loopCount)
     {
+        // RangeError in the specification. (A negative duration is how the
+        // overloads without one say "to the end of the buffer"; they pass -1.)
+        if (!(when >= 0))
+            throw std::out_of_range("SampledAudioNode: the start time must not be negative");
+        if (!(grainOffset >= 0))
+            throw std::out_of_range("SampledAudioNode: the offset must not be negative");
+
         if (whenIsRelative)
         {
             // relative to the moment of the call
@@ -181,6 +189,8 @@ namespace lab {
 
     void SampledAudioNode::start(double when, double grainOffset, double grainDuration, int loopCount)
     {
+        if (!(grainDuration >= 0))
+            throw std::out_of_range("SampledAudioNode: the duration must not be negative");
         enqueueVoice(when, false, grainOffset, grainDuration, loopCount);
     }
 
@@ -201,6 +211,8 @@ namespace lab {
 
     void SampledAudioNode::schedule(double when, double grainOffset, double grainDuration, int loopCount)
     {
+        if (!(grainDuration >= 0))
+            throw std::out_of_range("SampledAudioNode: the duration must not be negative");
         enqueueVoice(when, true, grainOffset, grainDuration, loopCount);
     }
 
