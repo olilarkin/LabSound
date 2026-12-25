@@ -61,6 +61,10 @@ void AudioParamTimeline::setTargetAtTime(float target, double time, double timeC
 void AudioParamTimeline::setValueCurveAtTime(std::vector<float> & curve, double time, double duration)
 {
     requireNonNegativeTime(time, "setValueCurveAtTime: time must not be negative");
+    if (curve.size() < 2)
+        throw std::invalid_argument("setValueCurveAtTime: the curve needs at least 2 values");
+    if (!(duration > 0))
+        throw std::out_of_range("setValueCurveAtTime: duration must be strictly positive");
     insertEvent(ParamEvent(ParamEvent::SetValueCurve, 0, time, 0, duration, curve));
 }
 
@@ -101,6 +105,16 @@ void AudioParamTimeline::insertEvent(const ParamEvent & event)
             if (m_events[i].time() > event.time() && m_events[i].time() < endTime)
             {
                 throw std::runtime_error("ParamEvent::SetValueCurve overlaps existing");
+            }
+
+            // Nor may it start inside (or at the start of) an existing SetValueCurve.
+            if (m_events[i].type() == ParamEvent::SetValueCurve)
+            {
+                double existingEnd = m_events[i].time() + m_events[i].duration();
+                if (event.time() >= m_events[i].time() && event.time() < existingEnd)
+                {
+                    throw std::runtime_error("ParamEvent::SetValueCurve overlaps existing");
+                }
             }
         }
         else
