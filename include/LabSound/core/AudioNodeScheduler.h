@@ -44,7 +44,9 @@ public:
     void reset();
 
     SchedulingState playbackState() const { return _playbackState; }
-    bool hasFinished() const { return _playbackState == SchedulingState::FINISHED; }
+    // FINISHING is a node that has ended and is waiting for its next update to say
+    // so; a node that is not pulled any more may never get one.
+    bool hasFinished() const { return _playbackState >= SchedulingState::FINISHING; }
 
     bool update(ContextRenderLock&, int epoch_length, const char* node_name);
 

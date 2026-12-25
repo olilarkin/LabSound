@@ -348,6 +348,11 @@ public:
     // rest of the graph has rendered the current quantum. Audio thread only.
     void deferPostRender(AudioNode * node);
 
+    // Sources that are playing but are not connected to anything still have to be
+    // processed: time passes for them, and they end. Called once per quantum after
+    // the graph has been pulled.
+    void processUnconnectedSources(ContextRenderLock &, int framesToProcess);
+
     // Cycle detection, for AudioNode::processIfNecessary (render thread only).
     // The nodes being processed form a stack; a node that is asked to process
     // while it is on the stack closes a cycle made of the nodes above it.

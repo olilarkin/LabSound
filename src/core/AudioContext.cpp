@@ -86,6 +86,9 @@ struct AudioContext::Internals
     };
     std::mutex liveMutex;
     std::vector<LiveConnection> liveConnections;
+
+    // every scheduled source that has ever been connected, for processUnconnectedSources
+    std::vector<std::weak_ptr<AudioNode>> startedSources;
     std::unordered_map<AudioNode *, double> inputlessSince;  // used by collectUnreachableNodes
     int quantaUntilCollection = 0;
 
@@ -96,6 +99,16 @@ struct AudioContext::Internals
             if (c.destination == destination && c.param == param && c.source == source && c.destIndex == destIndex && c.srcIndex == srcIndex)
                 return;
         liveConnections.push_back({destination, param, source, destIndex, srcIndex});
+
+        if (source->isScheduledNode())
+        {
+            bool known = false;
+            for (auto & w : startedSources)
+                if (w.lock() == source)
+                    known = true;
+            if (!known)
+                startedSources.push_back(source);
+        }
     }
 
     // Forget the connections that `matches` selects. The nodes they held are
@@ -916,6 +929,43 @@ void AudioContext::processPostRenderNodes(ContextRenderLock & r, int framesToPro
         m_postRenderNodes[i]->postRender(r, framesToProcess);
     }
     m_postRenderNodes.clear();
+}
+
+// A scheduled source plays from its start time whether or not it is connected: its
+// playhead and its phase move on, its stop time arrives, it ends and onended fires.
+// Nothing pulls a source that is connected to nothing, so the ones that are playing
+// and were not reached in this quantum are processed here, and their output dropped.
+void AudioContext::processUnconnectedSources(ContextRenderLock & r, int framesToProcess)
+{
+    std::vector<std::shared_ptr<AudioNode>> sources;
+    {
+        std::unique_lock<std::mutex> lock(m_internal->liveMutex, std::try_to_lock);
+        if (!lock.owns_lock())
+            return;  // a connection is being made; the sources catch up next quantum
+
+        auto & started = m_internal->startedSources;
+        for (size_t i = 0; i < started.size();)
+        {
+            if (auto node = started[i].lock())
+            {
+                const SchedulingState state = node->_self->_scheduler._playbackState;
+                if (state >= SchedulingState::SCHEDULED && state <= SchedulingState::STOPPING)
+                    sources.push_back(node);
+                ++i;
+            }
+            else
+            {
+                started[i] = started.back();
+                started.pop_back();
+            }
+        }
+    }
+
+    // processIfNecessary() does nothing for a node that the graph already reached
+    for (auto & node : sources)
+        node->processIfNecessary(r, framesToProcess);
+
+    // `sources` is released here, with no lock held
 }
 
 // `node` was asked to process while it is still processing: the nodes from it to

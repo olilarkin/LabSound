@@ -87,6 +87,9 @@ void lab::pull_graph(
     // but still have work to do
     ctx->processAutomaticPullNodes(renderLock, frames);
 
+    // Sources that are playing with nothing connected to them
+    ctx->processUnconnectedSources(renderLock, frames);
+
     // Nodes that produced their output ahead of their input (delays) take their
     // input now.
     ctx->processPostRenderNodes(renderLock, frames);

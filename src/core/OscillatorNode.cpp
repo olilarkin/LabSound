@@ -294,17 +294,26 @@ void OscillatorNode::process_oscillator(ContextRenderLock & r, int bufferSize, i
         phaseIncrements[i] = static_cast<float>(2.f * static_cast<float>(LAB_PI)* phaseIncrements[i] / sample_rate);
     }
     
-    // A start time between two sample frames: the oscillator begins on the frame
-    // after it, already that fraction of a frame into its cycle.
-    if (!m_phaseInitialized)
+    // The oscillator's cycle runs on the context's clock from its start time. When
+    // the first frame rendered here is later than the point the phase has reached
+    // (a start time between two sample frames, or quanta in which the node was not
+    // processed), move the phase on by the difference.
     {
-        m_phaseInitialized = true;
-        const double startTime = _self->_scheduler._startTime;
-        const double startFrame = static_cast<double>(_self->_scheduler._startWhen.load());
         const double firstFrame = static_cast<double>(r.context()->currentSampleFrame()) + quantumFrameOffset;
-        const double fraction = startFrame - startTime * sample_rate;
-        if (startFrame == firstFrame && fraction > 0 && fraction < 1)
-            phase = wrapPhase(phase + fraction * phaseIncrements[quantumFrameOffset]);
+        if (!m_phaseInitialized)
+        {
+            m_phaseInitialized = true;
+            const double startTime = _self->_scheduler._startTime;
+            m_nextFrame = startTime >= 0 ? startTime * sample_rate : firstFrame;
+            // a start time that had already gone by when the node first rendered
+            // means "now": there is no earlier cycle to be part-way through
+            if (m_nextFrame < firstFrame - 1)
+                m_nextFrame = firstFrame;
+        }
+        const double gap = firstFrame - m_nextFrame;
+        if (gap > 1e-6)
+            phase = wrapPhase(phase + gap * phaseIncrements[quantumFrameOffset]);
+        m_nextFrame = static_cast<double>(r.context()->currentSampleFrame()) + nonSilentFramesToProcess;
     }
 
     // fetch the amplitudes
