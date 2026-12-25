@@ -143,9 +143,13 @@ int PeriodicWave::numberOfPartialsForRange(int rangeIndex) const
 // Thus, higher ranges have more high-frequency partials culled out.
 void PeriodicWave::createBandLimitedTables(const float * realData, const float * imagData, int numberOfComponents)
 {
-    float normalizationScale = 1.f;
-
     int fftSize = periodicWaveSize();
+
+    // Without normalization the table must be the Fourier series itself,
+    // sum(a[k] cos(k t) + b[k] sin(k t)). The inverse FFT yields that series
+    // scaled by 1 / fftSize, so undo it.
+    float normalizationScale = m_disableNormalization ? static_cast<float>(fftSize) : 1.f;
+
     int halfSize = fftSize / 2 + 1;
     int i;
 
