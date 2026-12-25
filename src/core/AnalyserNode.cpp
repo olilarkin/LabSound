@@ -56,12 +56,10 @@ void AnalyserNode::shared_construction(int fftSize)
     _detail->_fftSize->setUint32(static_cast<uint32_t>(fftSize));
     _detail->_fftSize->setValueChanged(
         [this]() {
-            delete _detail->m_analyser;
-            _detail->m_analyser = new RealtimeAnalyser(_detail->_fftSize->valueUint32());
-
-            // restore other values
-            _detail->m_analyser->setMinDecibels(_detail->_minDecibels->valueFloat());
-            _detail->m_analyser->setMaxDecibels(_detail->_maxDecibels->valueFloat());
+            // Resize in place. Replacing the analyser deleted the object the audio
+            // thread may be writing to, lost the time-domain history and reset
+            // smoothingTimeConstant to its default.
+            _detail->m_analyser->setFftSize(static_cast<int>(_detail->_fftSize->valueUint32()));
         });
 
     _detail->_minDecibels->setFloat(-100.f);

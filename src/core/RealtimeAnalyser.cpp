@@ -61,15 +61,19 @@ void RealtimeAnalyser::reset()
 
 void RealtimeAnalyser::setFftSize(int fftSize)
 {
-    m_writeIndex = 0;
-
     int size = max(min(RoundNextPow2(fftSize), MaxFFTSize), MinFFTSize);
+    if (size == m_fftSize)
+        return;
+
     m_fftSize = size;
 
     m_analysisFrame = std::unique_ptr<FFTFrame>(new FFTFrame(size));
 
-    m_inputBuffer.zero();
+    // Changing the size restarts the smoothing over time (the previous block is
+    // taken to be zero). The time-domain history is independent of the FFT size
+    // and is kept; the audio thread keeps writing to it undisturbed.
     m_magnitudeBuffer.allocate(size / 2);
+    m_magnitudeBuffer.zero();
 }
 
 void RealtimeAnalyser::writeInput(ContextRenderLock & r, AudioBus * bus, int framesToProcess)
