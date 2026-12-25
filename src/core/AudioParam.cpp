@@ -13,6 +13,7 @@
 #include "internal/AudioUtilities.h"
 
 #include <algorithm>
+#include <cmath>
 
 using namespace lab;
 
@@ -130,9 +131,28 @@ void AudioParam::calculateFinalValues(ContextRenderLock & r, float * values, int
     // if there are rendering connections, be sure they are ready
     updateRenderingState(r);
 
+    // The computed value is the intrinsic value plus the connected inputs,
+    // with NaN replaced by the default value and the result clamped to the
+    // nominal range.
+    const float defaultValue = static_cast<float>(_desc->defaultValue);
+    const float minValue = static_cast<float>(_desc->minValue);
+    const float maxValue = static_cast<float>(_desc->maxValue);
+    const int valueCount = sampleAccurate ? numberOfValues : 1;
+    auto sanitize = [&]()
+    {
+        for (int i = 0; i < valueCount; ++i)
+        {
+            const float v = values[i];
+            values[i] = std::isnan(v) ? defaultValue : std::max(minValue, std::min(maxValue, v));
+        }
+    };
+
     int connectionCount = numberOfRenderingConnections(r);
     if (!connectionCount)
+    {
+        sanitize();
         return;
+    }
 
     // Now sum all of the audio-rate connections together (unity-gain summing junction).
     // Note that parameter connections would normally be mono, so mix down to mono if necessary.
@@ -166,6 +186,8 @@ void AudioParam::calculateFinalValues(ContextRenderLock & r, float * values, int
         /// have a bias of zero. It seems like sum or override should be a setting of some sort...
         m_internalSummingBus->sumFrom(*connectionBus);
     }
+
+    sanitize();
 }
 
 void AudioParam::calculateTimelineValues(ContextRenderLock & r, 
