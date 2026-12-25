@@ -481,18 +481,28 @@ namespace lab {
         _internals->stopped_with_voices = !_internals->scheduled.empty();
 
         // retire the voices that have finished
+        bool retired = false;
         for (size_t i = 0; i < _internals->scheduled.size();)
         {
             if (_internals->scheduled[i].finished)
             {
                 _internals->scheduled[i] = _internals->scheduled.back();
                 _internals->scheduled.pop_back();
-
-                if (_self->_scheduler._onEnded)
-                    r.context()->enqueueEvent(_self->_scheduler._onEnded);
+                retired = true;
             }
             else
                 ++i;
+        }
+
+        // When the last voice has played out and nothing more is queued, the node
+        // has ended: it becomes finished and onended fires, once. (It used to fire
+        // for every voice while the node stayed in the playing state for ever, and
+        // then once more if stop() was called.) A later start() or schedule()
+        // starts the node again.
+        if (retired && _internals->scheduled.empty() && _internals->incoming.size_approx() == 0)
+        {
+            _internals->stopped_with_voices = false;
+            _self->_scheduler.finish(r);
         }
     }
 
