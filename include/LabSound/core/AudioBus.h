@@ -136,8 +136,6 @@ protected:
     void discreteCopyFrom(const AudioBus &);
     void speakersSumFrom(const AudioBus &);
     void discreteSumFrom(const AudioBus &);
-    void speakersSumFrom5_1_ToMono(const AudioBus &);
-    void speakersSumFrom7_1_ToMono(const AudioBus &);
 
     std::unique_ptr<AudioFloatArray> m_dezipperGainValues;
     std::vector<std::unique_ptr<AudioChannel>> m_channels;

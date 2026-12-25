@@ -313,199 +313,100 @@ void AudioBus::sumFrom(const AudioBus & sourceBus, ChannelInterpretation channel
     }
 }
 
+// The speaker up- and down-mixing rules of the Web Audio specification, for the
+// mono (1), stereo (2), quad (4) and 5.1 (6) layouts. Channel order: mono M;
+// stereo L R; quad L R SL SR; 5.1 L R C LFE SL SR.
+// Each rule is a list of (destination channel, source channel, gain).
+namespace
+{
+struct MixTerm
+{
+    int destination, source;
+    float gain;
+};
+
+const float kSqrtHalf = 0.7071067811865476f;
+
+const MixTerm * speakerMixRule(int sourceChannels, int destinationChannels, int & count)
+{
+    // up-mixing
+    static const MixTerm m1to2[] = {{0, 0, 1}, {1, 0, 1}};
+    static const MixTerm m1to4[] = {{0, 0, 1}, {1, 0, 1}};
+    static const MixTerm m1to6[] = {{2, 0, 1}};
+    static const MixTerm m2to4[] = {{0, 0, 1}, {1, 1, 1}};
+    static const MixTerm m2to6[] = {{0, 0, 1}, {1, 1, 1}};
+    static const MixTerm m4to6[] = {{0, 0, 1}, {1, 1, 1}, {4, 2, 1}, {5, 3, 1}};
+    // down-mixing
+    static const MixTerm m2to1[] = {{0, 0, 0.5f}, {0, 1, 0.5f}};
+    static const MixTerm m4to1[] = {{0, 0, 0.25f}, {0, 1, 0.25f}, {0, 2, 0.25f}, {0, 3, 0.25f}};
+    static const MixTerm m6to1[] = {{0, 0, kSqrtHalf}, {0, 1, kSqrtHalf}, {0, 2, 1}, {0, 4, 0.5f}, {0, 5, 0.5f}};
+    static const MixTerm m4to2[] = {{0, 0, 0.5f}, {0, 2, 0.5f}, {1, 1, 0.5f}, {1, 3, 0.5f}};
+    static const MixTerm m6to2[] = {{0, 0, 1}, {0, 2, kSqrtHalf}, {0, 4, kSqrtHalf}, {1, 1, 1}, {1, 2, kSqrtHalf}, {1, 5, kSqrtHalf}};
+    static const MixTerm m6to4[] = {{0, 0, 1}, {0, 2, kSqrtHalf}, {1, 1, 1}, {1, 2, kSqrtHalf}, {2, 4, 1}, {3, 5, 1}};
+
+#define LAB_MIX_RULE(from, to, rule)                           \
+    if (sourceChannels == from && destinationChannels == to)   \
+    {                                                          \
+        count = static_cast<int>(sizeof(rule) / sizeof(rule[0])); \
+        return rule;                                           \
+    }
+    LAB_MIX_RULE(1, 2, m1to2)
+    LAB_MIX_RULE(1, 4, m1to4)
+    LAB_MIX_RULE(1, 6, m1to6)
+    LAB_MIX_RULE(2, 4, m2to4)
+    LAB_MIX_RULE(2, 6, m2to6)
+    LAB_MIX_RULE(4, 6, m4to6)
+    LAB_MIX_RULE(2, 1, m2to1)
+    LAB_MIX_RULE(4, 1, m4to1)
+    LAB_MIX_RULE(6, 1, m6to1)
+    LAB_MIX_RULE(4, 2, m4to2)
+    LAB_MIX_RULE(6, 2, m6to2)
+    LAB_MIX_RULE(6, 4, m6to4)
+#undef LAB_MIX_RULE
+
+    count = 0;
+    return nullptr;
+}
+}  // namespace
+
 void AudioBus::speakersCopyFrom(const AudioBus & sourceBus)
 {
-    // FIXME: Implement down mixing 5.1 to stereo.
-    // https://bugs.webkit.org/show_bug.cgi?id=79192
-
-    const int numberOfSourceChannels = sourceBus.numberOfChannels();
-    const int numberOfDestinationChannels = numberOfChannels();
-
-    if (numberOfDestinationChannels == Channels::Stereo && numberOfSourceChannels == Channels::Mono)
+    int count = 0;
+    if (!speakerMixRule(sourceBus.numberOfChannels(), numberOfChannels(), count))
     {
-        // Handle mono -> stereo case (for now simply copy mono channel into both left and right)
-        // FIXME: Really we should apply an equal-power scaling factor here, since we're effectively panning center...
-        const AudioChannel * sourceChannel = sourceBus.channel(0);
-        channelByType(Channel::Left)->copyFrom(sourceChannel);
-        channelByType(Channel::Right)->copyFrom(sourceChannel);
-    }
-    else if (numberOfDestinationChannels == Channels::Mono && numberOfSourceChannels == Channels::Stereo)
-    {
-        // Handle stereo -> mono case. output = 0.5 * (input.L + input.R).
-        AudioBus & sourceBusSafe = const_cast<AudioBus &>(sourceBus);
-
-        const float * sourceL = sourceBusSafe.channelByType(Channel::Left)->data();
-        const float * sourceR = sourceBusSafe.channelByType(Channel::Right)->data();
-
-        float * destination = channelByType(Channel::Left)->mutableData();
-        vadd(sourceL, 1, sourceR, 1, destination, 1, length());
-        float scale = 0.5;
-        vsmul(destination, 1, &scale, destination, 1, length());
-    }
-    else if (numberOfDestinationChannels == Channels::Surround_5_1 && numberOfSourceChannels == Channels::Mono)
-    {
-        // Handle mono -> 5.1 case, copy mono channel to center.
-        channelByType(Channel::Center)->copyFrom(sourceBus.channel(0));
-        channelByType(Channel::Left)->zero();
-        channelByType(Channel::Right)->zero();
-        channelByType(Channel::LFE)->zero();
-        channelByType(Channel::SurroundLeft)->zero();
-        channelByType(Channel::SurroundRight)->zero();
-    }
-    else if (numberOfDestinationChannels == Channels::Mono && numberOfSourceChannels == Channels::Surround_5_1)
-    {
-        // Handle 5.1 -> mono case.
-        zero();
-        speakersSumFrom5_1_ToMono(sourceBus);
-    }
-    else if (numberOfDestinationChannels == Channels::Surround_7_1 && numberOfSourceChannels == Channels::Mono)
-    {
-        // Handle mono -> 7.1 case, copy mono channel to center.
-        channelByType(Channel::Center)->copyFrom(sourceBus.channel(0));
-        channelByType(Channel::Left)->zero();
-        channelByType(Channel::Right)->zero();
-        channelByType(Channel::LFE)->zero();
-        channelByType(Channel::SurroundLeft)->zero();
-        channelByType(Channel::SurroundRight)->zero();
-        channelByType(Channel::BackLeft)->zero();
-        channelByType(Channel::BackRight)->zero();
-    }
-    else if (numberOfDestinationChannels == Channels::Mono && numberOfSourceChannels == Channels::Surround_7_1)
-    {
-        // Handle 7.1 -> mono case.
-        zero();
-        speakersSumFrom7_1_ToMono(sourceBus);
-    }
-    else
-    {
-        // Fallback for unknown combinations.
+        // Any other combination of layouts is mixed discretely.
         discreteCopyFrom(sourceBus);
+        return;
     }
+
+    zero();
+    speakersSumFrom(sourceBus);
 }
 
 void AudioBus::speakersSumFrom(const AudioBus & sourceBus)
 {
-    // FIXME: Implement down mixing 5.1 && 7.1 to stereo.
-    // https://bugs.webkit.org/show_bug.cgi?id=79192
-
-    const int numberOfSourceChannels = sourceBus.numberOfChannels();
-    const int numberOfDestinationChannels = numberOfChannels();
-
-    if (numberOfDestinationChannels == Channels::Stereo && numberOfSourceChannels == Channels::Mono)
+    int count = 0;
+    const MixTerm * rule = speakerMixRule(sourceBus.numberOfChannels(), numberOfChannels(), count);
+    if (!rule)
     {
-        // Handle mono -> stereo case (summing mono channel into both left and right).
-        const AudioChannel * sourceChannel = sourceBus.channel(0);
-        channelByType(Channel::Left)->sumFrom(sourceChannel);
-        channelByType(Channel::Right)->sumFrom(sourceChannel);
-    }
-    else if (numberOfDestinationChannels == Channels::Mono && numberOfSourceChannels == Channels::Stereo)
-    {
-        // Handle stereo -> mono case. output += 0.5 * (input.L + input.R).
-        AudioBus & sourceBusSafe = const_cast<AudioBus &>(sourceBus);
-
-        const float * sourceL = sourceBusSafe.channelByType(Channel::Left)->data();
-        const float * sourceR = sourceBusSafe.channelByType(Channel::Right)->data();
-
-        float * destination = channelByType(Channel::Left)->mutableData();
-        float scale = 0.5;
-        vsma(sourceL, 1, &scale, destination, 1, length());
-        vsma(sourceR, 1, &scale, destination, 1, length());
-    }
-    else if (numberOfDestinationChannels == Channels::Surround_5_1 && numberOfSourceChannels == Channels::Mono)
-    {
-        // Handle mono -> 5.1 case, sum mono channel into center.
-        channelByType(Channel::Center)->sumFrom(sourceBus.channel(0));
-    }
-    else if (numberOfDestinationChannels == Channels::Mono && numberOfSourceChannels == Channels::Surround_5_1)
-    {
-        // Handle 5.1 -> mono case.
-        speakersSumFrom5_1_ToMono(sourceBus);
-    }
-    else if (numberOfDestinationChannels == Channels::Surround_7_1 && numberOfSourceChannels == Channels::Mono)
-    {
-        // Handle mono -> 7.1 case, sum mono channel into center.
-        channelByType(Channel::Center)->sumFrom(sourceBus.channel(0));
-    }
-    else if (numberOfDestinationChannels == Channels::Mono && numberOfSourceChannels == Channels::Surround_7_1)
-    {
-        // Handle 7.1 -> mono case.
-        speakersSumFrom7_1_ToMono(sourceBus);
-    }
-    else
-    {
-        // Fallback for unknown combinations.
+        // Any other combination of layouts is mixed discretely.
         discreteSumFrom(sourceBus);
+        return;
     }
-}
 
-void AudioBus::speakersSumFrom5_1_ToMono(const AudioBus & sourceBus)
-{
-    AudioBus & sourceBusSafe = const_cast<AudioBus &>(sourceBus);
+    const int frames = std::min(length(), sourceBus.length());
+    for (int t = 0; t < count; ++t)
+    {
+        const AudioChannel * source = sourceBus.channel(rule[t].source);
+        if (!source || source->isSilent())
+            continue;
 
-    const float * sourceL = sourceBusSafe.channelByType(Channel::Left)->data();
-    const float * sourceR = sourceBusSafe.channelByType(Channel::Right)->data();
-    const float * sourceC = sourceBusSafe.channelByType(Channel::Center)->data();
-    const float * sourceSL = sourceBusSafe.channelByType(Channel::SurroundLeft)->data();
-    const float * sourceSR = sourceBusSafe.channelByType(Channel::SurroundRight)->data();
+        AudioChannel * destination = channel(rule[t].destination);
+        const float gain = rule[t].gain;
 
-    float * destination = channelByType(Channel::Left)->mutableData();
-
-    AudioFloatArray temp(length());
-    float * tempData = temp.data();
-
-    // Sum in L and R.
-    vadd(sourceL, 1, sourceR, 1, tempData, 1, length());
-    float scale = 0.7071f;
-    vsmul(tempData, 1, &scale, tempData, 1, length());
-    vadd(tempData, 1, destination, 1, destination, 1, length());
-
-    // Sum in SL and SR.
-    vadd(sourceSL, 1, sourceSR, 1, tempData, 1, length());
-    scale = 0.5;
-    vsmul(tempData, 1, &scale, tempData, 1, length());
-    vadd(tempData, 1, destination, 1, destination, 1, length());
-
-    // Sum in center.
-    vadd(sourceC, 1, destination, 1, destination, 1, length());
-}
-
-void AudioBus::speakersSumFrom7_1_ToMono(const AudioBus & sourceBus)
-{
-    AudioBus & sourceBusSafe = const_cast<AudioBus &>(sourceBus);
-
-    const float * sourceL = sourceBusSafe.channelByType(Channel::Left)->data();
-    const float * sourceR = sourceBusSafe.channelByType(Channel::Right)->data();
-    const float * sourceC = sourceBusSafe.channelByType(Channel::Center)->data();
-    const float * sourceSL = sourceBusSafe.channelByType(Channel::SurroundLeft)->data();
-    const float * sourceSR = sourceBusSafe.channelByType(Channel::SurroundRight)->data();
-    const float * sourceBL = sourceBusSafe.channelByType(Channel::BackLeft)->data();
-    const float * sourceBR = sourceBusSafe.channelByType(Channel::BackRight)->data();
-
-    float * destination = channelByType(Channel::Left)->mutableData();
-
-    AudioFloatArray temp(length());
-    float * tempData = temp.data();
-
-    // Sum in L and R.
-    vadd(sourceL, 1, sourceR, 1, tempData, 1, length());
-    float scale = 0.7071f;
-    vsmul(tempData, 1, &scale, tempData, 1, length());
-    vadd(tempData, 1, destination, 1, destination, 1, length());
-
-    // Sum in SL and SR.
-    vadd(sourceSL, 1, sourceSR, 1, tempData, 1, length());
-    scale = 0.5;
-    vsmul(tempData, 1, &scale, tempData, 1, length());
-    vadd(tempData, 1, destination, 1, destination, 1, length());
-
-    // Sum in BL and BR.
-    vadd(sourceBL, 1, sourceBR, 1, tempData, 1, length());
-    scale = 0.5;
-    vsmul(tempData, 1, &scale, tempData, 1, length());
-    vadd(tempData, 1, destination, 1, destination, 1, length());
-
-    // Sum in center.
-    vadd(sourceC, 1, destination, 1, destination, 1, length());
+        float * out = destination->mutableData();  // clears the silent flag
+        vsma(source->data(), 1, &gain, out, 1, frames);
+    }
 }
 
 void AudioBus::discreteCopyFrom(const AudioBus & sourceBus)
