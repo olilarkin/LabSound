@@ -223,7 +223,9 @@ void DynamicsCompressorKernel::process(ContextRenderLock & r,
     float masterLinearGain = decibelsToLinear(dbPostGain) * fullRangeMakeupGain;
 
     // Attack parameters.
-    attackTime = max(0.001f, attackTime);
+    // The attack parameter's range is [0, 1] seconds; 0 means the gain is reduced
+    // immediately. (It used to be floored at 1 ms.)
+    attackTime = max(0.f, attackTime);
     float attackFrames = attackTime * sampleRate;
 
     // Release parameters.
@@ -342,7 +344,7 @@ void DynamicsCompressorKernel::process(ContextRenderLock & r,
             float effAttenDiffDb = max(0.5f, m_maxAttackCompressionDiffDb);
 
             float x = 0.25f / effAttenDiffDb;
-            envelopeRate = 1 - powf(x, 1 / attackFrames);
+            envelopeRate = attackFrames > 0 ? 1 - powf(x, 1 / attackFrames) : 1.f;
         }
 
         // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
