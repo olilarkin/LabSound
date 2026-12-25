@@ -85,6 +85,18 @@ public:
     void start(double abs_when, double grainOffset, int loopCount);
     void start(double abs_when, double grainOffset, double grainDuration, int loopCount);
 
+    // The loop attributes of an AudioBufferSourceNode. They apply to voices started
+    // without a loop count (a loop count of 0), and may be changed while they play.
+    // With loop set, such a voice goes back to loopStart when it reaches loopEnd
+    // (both in seconds; the whole buffer unless 0 <= loopStart < loopEnd), until it
+    // is stopped or has played the duration it was started with.
+    bool loop() const;
+    void setLoop(bool loop);
+    double loopStart() const;
+    void setLoopStart(double seconds);
+    double loopEnd() const;
+    void setLoopEnd(double seconds);
+
     // this will clear anything playing or pending, without stopping the node itself.
     void clearSchedules();
 

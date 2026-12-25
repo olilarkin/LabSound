@@ -75,6 +75,11 @@ namespace lab {
         // set by the audio thread while voices exist, so that a restart after
         // stop() can tell that there are stale ones to discard
         std::atomic<bool> stopped_with_voices{false};
+
+        // the loop attributes of the specification, in seconds
+        std::atomic<bool> loop{false};
+        std::atomic<double> loopStart{0};
+        std::atomic<double> loopEnd{0};
     };
 
     static AudioParamDescriptor s_saParams[] = {
@@ -147,6 +152,13 @@ namespace lab {
     void SampledAudioNode::setBus(ContextRenderLock&, std::shared_ptr<AudioBus> sourceBus) {
         setBus(sourceBus);
     }
+
+    bool SampledAudioNode::loop() const { return _internals->loop; }
+    void SampledAudioNode::setLoop(bool loop) { _internals->loop = loop; }
+    double SampledAudioNode::loopStart() const { return _internals->loopStart; }
+    void SampledAudioNode::setLoopStart(double seconds) { _internals->loopStart = seconds; }
+    double SampledAudioNode::loopEnd() const { return _internals->loopEnd; }
+    void SampledAudioNode::setLoopEnd(double seconds) { _internals->loopEnd = seconds; }
 
     // All the start() and schedule() overloads end up here.
     void SampledAudioNode::enqueueVoice(double when, bool whenIsRelative, double grainOffset, double grainDuration, int loopCount)
@@ -479,22 +491,35 @@ namespace lab {
 
                 // an offset or a duration that runs past the end is clamped to it
                 double start = std::max(0.0, std::min(length, s.offsetSeconds * busRate));
-                double grainEnd = length;
-                if (s.durationSeconds >= 0)
-                    grainEnd = std::min(length, std::floor(start) + s.durationSeconds * busRate);
 
-                // With a duration the voice plays (and loops) the grain
-                // [offset, offset + duration). Without one the offset is only
-                // where playback begins: the voice runs to the end of the buffer
-                // and a loop goes back to the start of the buffer, as it does for
-                // an AudioBufferSourceNode.
-                s.grain_start = s.durationSeconds >= 0 ? static_cast<int32_t>(std::floor(start)) : 0;
-                s.grain_end = static_cast<int32_t>(std::ceil(grainEnd));
-                if (s.grain_end > s.sourceBus->length())
+                if (s.loopCount == 0)
+                {
+                    // A voice without a loop count behaves as an AudioBufferSourceNode
+                    // does: it plays the buffer from the offset, looping if and where
+                    // the node's loop attributes say, and its duration is how much of
+                    // the buffer it plays in all, loops included.
+                    s.grain_start = 0;
                     s.grain_end = s.sourceBus->length();
-                s.position = start;
-                if (s.position >= s.grain_end && s.durationSeconds < 0)
-                    s.finished = s.loopCount == 0;  // started at the very end: nothing left
+                    s.remaining = s.durationSeconds >= 0 ? s.durationSeconds * busRate : -1;
+                    s.position = start;
+                    if (s.remaining == 0 || (s.position >= s.grain_end && !_internals->loop))
+                        s.finished = true;  // nothing to play
+                }
+                else
+                {
+                    // A voice with a loop count repeats a grain: [offset, offset +
+                    // duration) if a duration was given. Without one the offset is
+                    // only where playback begins, and the repeats cover the buffer.
+                    double grainEnd = length;
+                    if (s.durationSeconds >= 0)
+                        grainEnd = std::min(length, std::floor(start) + s.durationSeconds * busRate);
+
+                    s.grain_start = s.durationSeconds >= 0 ? static_cast<int32_t>(std::floor(start)) : 0;
+                    s.grain_end = static_cast<int32_t>(std::ceil(grainEnd));
+                    if (s.grain_end > s.sourceBus->length())
+                        s.grain_end = s.sourceBus->length();
+                    s.position = start;
+                }
 
                 // The voice's place on the context's clock: its start time, which
                 // may lie between two frames, or now if it had to wait for a buffer.
@@ -545,6 +570,20 @@ namespace lab {
             s.looping = s.loopCount != 0;
             s.loop_start = s.grain_start;
             s.loop_end = s.grain_end;
+            if (s.loopCount == 0 && _internals->loop)
+            {
+                // The node's loop attributes, which may change while it plays.
+                // loopStart and loopEnd select part of the buffer only if they
+                // are a valid range; otherwise the loop is the whole buffer.
+                s.looping = true;
+                const double loopStart = _internals->loopStart * busRate;
+                const double loopEnd = std::min(_internals->loopEnd * busRate, static_cast<double>(s.grain_end));
+                if (loopStart >= 0 && loopEnd > 0 && loopStart < loopEnd)
+                {
+                    s.loop_start = loopStart;
+                    s.loop_end = loopEnd;
+                }
+            }
 
             // The clock has moved on since the voice was last rendered, or since
             // its start time: by the fraction of a frame of a start between two
