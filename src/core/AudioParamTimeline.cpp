@@ -43,6 +43,9 @@ void AudioParamTimeline::linearRampToValueAtTime(float value, double time)
 void AudioParamTimeline::exponentialRampToValueAtTime(float value, double time)
 {
     requireNonNegativeTime(time, "exponentialRampToValueAtTime: time must not be negative");
+    // An exponential ramp can never reach zero.
+    if (value == 0)
+        throw std::out_of_range("exponentialRampToValueAtTime: value must not be zero");
     insertEvent(ParamEvent(ParamEvent::ExponentialRampToValue, value, time, 0, 0, {}));
 }
 
