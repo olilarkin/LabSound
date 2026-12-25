@@ -1033,6 +1033,22 @@ void AudioContext::close()
         _closedTime = info.current_time;
         _closedSampleFrame = info.current_sample_frame;
         _closedSampleRate = info.sampling_rate;
+
+        // The device holds a reference to the destination node, which owns the
+        // device. Break that cycle (the stream has been stopped), or neither is
+        // ever destroyed and the system's audio device stays open.
+        if (auto device = _destinationNode->device())
+            device->setDestinationNode(nullptr);
+    }
+
+    // A closed context renders nothing: let go of the graph, which holds the
+    // destination node among others.
+    {
+        std::vector<Internals::LiveConnection> connections;
+        {
+            std::lock_guard<std::mutex> lock(m_internal->liveMutex);
+            connections.swap(m_internal->liveConnections);
+        }
     }
 
     _destinationNode.reset();
