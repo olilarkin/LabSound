@@ -18,14 +18,13 @@
 namespace lab
 {
 
-lab::ConcurrentQueue<std::shared_ptr<AudioSummingJunction>> s_dirtySummingJunctions;
-
 void AudioSummingJunction::handleDirtyAudioSummingJunctions(ContextRenderLock & r)
 {
+    // Nothing to do: each junction refreshes its own rendering state when it is
+    // pulled. (There used to be a process-wide queue of dirty junctions here that
+    // every context's render thread drained, whichever context they belonged to.
+    // Nothing was ever put on it.)
     ASSERT(r.context());
-    std::shared_ptr<AudioSummingJunction> asj;
-    while (s_dirtySummingJunctions.try_pop(asj))
-        asj->updateRenderingState(r);
 }
 
 AudioSummingJunction::AudioSummingJunction()
