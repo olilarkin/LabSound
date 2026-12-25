@@ -86,6 +86,10 @@ void lab::pull_graph(
     // but still have work to do
     ctx->processAutomaticPullNodes(renderLock, frames);
 
+    // Nodes that produced their output ahead of their input (delays) take their
+    // input now.
+    ctx->processPostRenderNodes(renderLock, frames);
+
     // Let the context take care of any business at the end of each render quantum.
     ctx->handlePostRenderTasks(renderLock);
 }

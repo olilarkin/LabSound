@@ -48,6 +48,16 @@ public:
     static AudioNodeDescriptor * desc();
 
     std::shared_ptr<AudioParam> delayTime();
+
+    virtual void process(ContextRenderLock &, int bufferSize) override;
+    virtual void postRender(ContextRenderLock &, int bufferSize) override;
+
+protected:
+    virtual void pullInputs(ContextRenderLock &, int bufferSize) override;
+
+private:
+    // true while this quantum's input is still to be pulled and written, in postRender()
+    bool m_deferredInput = false;
 };
 
 }  // namespace lab

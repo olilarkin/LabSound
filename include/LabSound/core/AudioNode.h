@@ -177,6 +177,10 @@ public :
     // Called from context's audio thread.
     void processIfNecessary(ContextRenderLock & r, int bufferSize);
 
+    // Called once at the end of the render quantum for a node that asked for it
+    // with AudioContext::deferPostRender() during the quantum.
+    virtual void postRender(ContextRenderLock &, int bufferSize) {}
+
     //--------------------------------------------------
     // inputs and outputs
     bool isInitialized() const { return _self->m_isInitialized; }
@@ -249,7 +253,7 @@ protected:
     // Called by processIfNecessary() to cause all parts of the rendering graph connected to us to process.
     // Each rendering quantum, the audio data for each of the AudioNode's inputs will be available after this method is called.
     // Called from context's audio thread.
-    void pullInputs(ContextRenderLock &, int bufferSize);
+    virtual void pullInputs(ContextRenderLock &, int bufferSize);
 
     friend class AudioContext;
 

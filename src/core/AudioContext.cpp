@@ -714,6 +714,28 @@ void AudioContext::processAutomaticPullNodes(ContextRenderLock & r, int framesTo
     }
 }
 
+void AudioContext::deferPostRender(AudioNode * node)
+{
+    if (!node)
+        return;
+
+    if (m_postRenderNodes.capacity() < 64)
+        m_postRenderNodes.reserve(64);
+
+    m_postRenderNodes.push_back(node);
+}
+
+void AudioContext::processPostRenderNodes(ContextRenderLock & r, int framesToProcess)
+{
+    // The list can grow while it is walked: pulling the input of one delay may
+    // process another one for the first time in this quantum.
+    for (size_t i = 0; i < m_postRenderNodes.size(); ++i)
+    {
+        m_postRenderNodes[i]->postRender(r, framesToProcess);
+    }
+    m_postRenderNodes.clear();
+}
+
 void AudioContext::enqueueEvent(std::function<void()> & fn)
 {
     m_internal->enqueuedEvents.enqueue(fn);

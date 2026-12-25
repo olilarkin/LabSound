@@ -25,6 +25,13 @@ public:
     virtual void process(ContextRenderLock &, const float * source, float * destination, int framesToProcess) override;
     virtual void reset() override;
 
+    // process() split in two, for a delay inside a cycle. readQuantum() produces a
+    // whole quantum of output before the quantum's input is known, so the delay
+    // is at least framesToProcess there. writeQuantum() then records the input
+    // (silence if source is null).
+    void readQuantum(ContextRenderLock &, float * destination, int framesToProcess);
+    void writeQuantum(const float * source, int framesToProcess);
+
     double maxDelayTime() const { return m_maxDelayTime; }
 
     void setDelayFrames(double numberOfFrames) { m_desiredDelayFrames = numberOfFrames; }
@@ -45,6 +52,10 @@ private:
 
     DelayProcessor * delayProcessor() { return static_cast<DelayProcessor *>(processor()); }
     size_t bufferLengthForDelay(double delayTime, double sampleRate) const;
+
+    // Fills m_delayTimes (and returns true) when delayTime varies within the
+    // quantum, otherwise sets m_currentDelayTime.
+    bool updateDelayTimes(ContextRenderLock &, int framesToProcess);
 };
 
 }  // namespace lab

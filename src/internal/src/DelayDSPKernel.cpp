@@ -9,6 +9,7 @@
 #include "internal/DelayDSPKernel.h"
 
 #include <algorithm>
+#include <cmath>
 
 using namespace std;
 
@@ -62,7 +63,89 @@ size_t DelayDSPKernel::bufferLengthForDelay(double maxDelayTime, double sampleRa
 {
     // Compute the length of the buffer needed to handle a max delay of |maxDelayTime|. One is
     // added to handle the case where the actual delay equals the maximum delay.
-    return 1 + AudioUtilities::timeToSampleFrame(maxDelayTime, sampleRate);
+    // The buffer also has to hold a full render quantum, the shortest delay there
+    // can be when the node is part of a cycle.
+    const size_t frames = 1 + AudioUtilities::timeToSampleFrame(maxDelayTime, sampleRate);
+    return std::max<size_t>(frames, AudioNode::ProcessingSizeInFrames + 1);
+}
+
+bool DelayDSPKernel::updateDelayTimes(ContextRenderLock & r, int framesToProcess)
+{
+    const float sampleRate = r.context()->sampleRate();
+    const double maxTime = maxDelayTime();
+
+    // delayTime is an a-rate parameter: with automation or a connected signal it
+    // is evaluated for every frame, otherwise once for the quantum. There is no
+    // smoothing: a new value applies at once.
+    const bool sampleAccurate = delayProcessor() && delayProcessor()->delayTime()->hasSampleAccurateValues()
+                                && framesToProcess <= m_delayTimes.size();
+
+    if (sampleAccurate)
+    {
+        delayProcessor()->delayTime()->calculateSampleAccurateValues(r, m_delayTimes.data(), framesToProcess);
+        return true;
+    }
+
+    double delayTime = delayProcessor() ? delayProcessor()->delayTime()->finalValue(r) : m_desiredDelayFrames / sampleRate;
+
+    // Make sure the delay time is in a valid range.
+    delayTime = min(maxTime, delayTime);
+    delayTime = max(0.0, delayTime);
+
+    m_currentDelayTime = delayTime;
+    m_firstTime = false;
+    return false;
+}
+
+void DelayDSPKernel::readQuantum(ContextRenderLock & r, float * destination, int framesToProcess)
+{
+    const size_t bufferLength = m_buffer.size();
+    const float * buffer = m_buffer.data();
+    if (!bufferLength || !destination)
+        return;
+
+    const float sampleRate = r.context()->sampleRate();
+    const double maxTime = maxDelayTime();
+    const bool sampleAccurate = updateDelayTimes(r, framesToProcess);
+    const float * delayTimes = m_delayTimes.data();
+
+    // Frame i of this quantum will be written at m_writeIndex + i, but has not
+    // been yet: nothing newer than a quantum ago can be read.
+    const double minDelayFrames = framesToProcess;
+    const double maxDelayFrames = static_cast<double>(bufferLength - 1);
+
+    for (int i = 0; i < framesToProcess; ++i)
+    {
+        double delayTime = m_currentDelayTime;
+        if (sampleAccurate)
+            delayTime = std::max(0.0, std::min(maxTime, static_cast<double>(delayTimes[i])));
+
+        double delayFrames = delayTime * sampleRate;
+        delayFrames = std::max(minDelayFrames, std::min(maxDelayFrames, delayFrames));
+
+        double readPosition = static_cast<double>(m_writeIndex + i) + static_cast<double>(bufferLength) - delayFrames;
+        readPosition = fmod(readPosition, static_cast<double>(bufferLength));
+
+        const size_t readIndex1 = static_cast<size_t>(readPosition) % bufferLength;
+        const size_t readIndex2 = (readIndex1 + 1) % bufferLength;
+        const double interpolationFactor = readPosition - floor(readPosition);
+
+        destination[i] = static_cast<float>((1.0 - interpolationFactor) * buffer[readIndex1] + interpolationFactor * buffer[readIndex2]);
+    }
+}
+
+void DelayDSPKernel::writeQuantum(const float * source, int framesToProcess)
+{
+    const size_t bufferLength = m_buffer.size();
+    float * buffer = m_buffer.data();
+    if (!bufferLength)
+        return;
+
+    for (int i = 0; i < framesToProcess; ++i)
+    {
+        buffer[m_writeIndex] = source ? source[i] : 0.f;
+        m_writeIndex = (m_writeIndex + 1) % static_cast<int>(bufferLength);
+    }
 }
 
 void DelayDSPKernel::process(ContextRenderLock & r, const float * source, float * destination, int framesToProcess)
@@ -83,25 +166,8 @@ void DelayDSPKernel::process(ContextRenderLock & r, const float * source, float 
     float * delayTimes = m_delayTimes.data();
     double maxTime = maxDelayTime();
 
-    // delayTime is an a-rate parameter: with automation or a connected signal it
-    // is evaluated for every frame, otherwise once for the quantum. There is no
-    // smoothing: a new value applies at once.
-    const bool sampleAccurate = delayProcessor() && delayProcessor()->delayTime()->hasSampleAccurateValues()
-                                && framesToProcess <= m_delayTimes.size();
-
-    if (sampleAccurate)
-        delayProcessor()->delayTime()->calculateSampleAccurateValues(r, delayTimes, framesToProcess);
-    else
-    {
-        delayTime = delayProcessor() ? delayProcessor()->delayTime()->finalValue(r) : m_desiredDelayFrames / sampleRate;
-
-        // Make sure the delay time is in a valid range.
-        delayTime = min(maxTime, delayTime);
-        delayTime = max(0.0, delayTime);
-
-        m_currentDelayTime = delayTime;
-        m_firstTime = false;
-    }
+    const bool sampleAccurate = updateDelayTimes(r, framesToProcess);
+    delayTime = m_currentDelayTime;
 
     for (int i = 0; i < framesToProcess; ++i)
     {

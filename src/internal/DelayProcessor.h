@@ -5,6 +5,7 @@
 #ifndef DelayProcessor_h
 #define DelayProcessor_h
 
+#include <vector>
 #include "LabSound/core/AudioParam.h"
 #include "LabSound/core/AudioSetting.h"
 
@@ -20,6 +21,7 @@ class DelayProcessor : public AudioDSPKernelProcessor
     std::shared_ptr<AudioParam> m_delayTime;
     double m_maxDelayTime;
     float m_sampleRate;
+    std::vector<float> m_delayTimeScratch;
 
 public:
     DelayProcessor(float sampleRate, double maxDelayTime, std::shared_ptr<AudioParam> delayTime);
@@ -31,6 +33,13 @@ public:
     std::shared_ptr<AudioParam> delayTime() const { return m_delayTime; }
 
     double maxDelayTime() { return m_maxDelayTime; }
+
+    // The two halves of process(), for a delay inside a cycle: first the output
+    // of the quantum is read from the delay lines, later its input is written.
+    // true if delayTime is at least `frames` sample-frames throughout the quantum
+    bool delayIsAtLeast(ContextRenderLock &, int frames);
+    void readOnly(ContextRenderLock &, AudioBus * destination, int framesToProcess);
+    void writeOnly(ContextRenderLock &, const AudioBus * source, int framesToProcess);
 };
 
 }  // namespace lab

@@ -343,6 +343,11 @@ public:
     // Only an AudioDestinationNode should call this.
     void processAutomaticPullNodes(ContextRenderLock &, int framesToProcess);
 
+    // A node may ask, while it processes, to have its postRender() called when the
+    // rest of the graph has rendered the current quantum. Audio thread only.
+    void deferPostRender(AudioNode * node);
+    void processPostRenderNodes(ContextRenderLock &, int framesToProcess);
+
     // graph management
     //
     void connect(std::shared_ptr<AudioNode> destination, std::shared_ptr<AudioNode> source, int destIdx = 0, int srcIdx = 0);
@@ -425,6 +430,7 @@ private:
     std::shared_ptr<AudioNode> _diagnose;
     std::set<std::shared_ptr<AudioNode>> m_automaticPullNodes;  // queue for added pull nodes
     std::vector<std::shared_ptr<AudioNode>> m_renderingAutomaticPullNodes;  // vector of known pull nodes
+    std::vector<AudioNode *> m_postRenderNodes;  // only valid within one render quantum
 };
 
 
