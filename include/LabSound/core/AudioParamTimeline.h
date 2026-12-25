@@ -109,6 +109,10 @@ private:
     float valuesForTimeRangeImpl(double startTime, double endTime, float defaultValue,
                                  float * values, size_t numberOfValues, double sampleRate, double controlRate);
 
+    // One mutex per timeline: with a single shared mutex, editing any parameter
+    // made the render thread's try_lock fail for every parameter in the process.
+    std::mutex m_eventsMutex;
+
     std::vector<ParamEvent> m_events;
 };
 
