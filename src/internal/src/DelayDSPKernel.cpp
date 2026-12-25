@@ -83,24 +83,11 @@ void DelayDSPKernel::process(ContextRenderLock & r, const float * source, float 
     float * delayTimes = m_delayTimes.data();
     double maxTime = maxDelayTime();
 
-#if 1
-    /// @TODO before deleting the else clause here, is there a legitimate reason to have the delayTime be automated?
-    /// is it not just a setting? If it's actually an audio rate signal, then delayTime should be switched back
-    /// from AudioSetting to AudioParam.
-    delayTime = delayProcessor() ? delayProcessor()->delayTime()->valueFloat() : m_desiredDelayFrames / sampleRate;
-
-    // Make sure the delay time is in a valid range.
-    delayTime = min(maxTime, delayTime);
-    delayTime = max(0.0, delayTime);
-
-    if (m_firstTime)
-    {
-        m_currentDelayTime = delayTime;
-        m_firstTime = false;
-    }
-    bool sampleAccurate = false;
-#else
-    bool sampleAccurate = delayProcessor() && delayProcessor()->delayTime()->hasSampleAccurateValues();
+    // delayTime is an a-rate parameter: with automation or a connected signal it
+    // is evaluated for every frame, otherwise once for the quantum. There is no
+    // smoothing: a new value applies at once.
+    const bool sampleAccurate = delayProcessor() && delayProcessor()->delayTime()->hasSampleAccurateValues()
+                                && framesToProcess <= m_delayTimes.size();
 
     if (sampleAccurate)
         delayProcessor()->delayTime()->calculateSampleAccurateValues(r, delayTimes, framesToProcess);
@@ -112,13 +99,9 @@ void DelayDSPKernel::process(ContextRenderLock & r, const float * source, float 
         delayTime = min(maxTime, delayTime);
         delayTime = max(0.0, delayTime);
 
-        if (m_firstTime)
-        {
-            m_currentDelayTime = delayTime;
-            m_firstTime = false;
-        }
+        m_currentDelayTime = delayTime;
+        m_firstTime = false;
     }
-#endif
 
     for (int i = 0; i < framesToProcess; ++i)
     {
@@ -128,11 +111,6 @@ void DelayDSPKernel::process(ContextRenderLock & r, const float * source, float 
             delayTime = std::min(maxTime, delayTime);
             delayTime = std::max(0.0, delayTime);
             m_currentDelayTime = delayTime;
-        }
-        else
-        {
-            // Approach desired delay time.
-            m_currentDelayTime += (delayTime - m_currentDelayTime) * m_smoothingRate;
         }
 
         double desiredDelayFrames = m_currentDelayTime * sampleRate;

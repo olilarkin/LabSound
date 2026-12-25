@@ -463,7 +463,7 @@ struct ex_frequency_modulation : public labsound_example
             feedbackTap->gain()->setValue(0.5f);
 
             chainDelay = std::make_shared<DelayNode>(ac, 4);
-            chainDelay->delayTime()->setFloat(0.0f);  // passthrough delay, not sure if this has the same DSP semantic as ChucK
+            chainDelay->delayTime()->setValue(0.0f);  // passthrough delay, not sure if this has the same DSP semantic as ChucK
 
             // device
             //   signalGain <- chainDelay <- feedbackTap <- signalGain <- trigger <- osc
@@ -1276,7 +1276,7 @@ struct ex_redalert_synthesis : public labsound_example
             for (int i = 0; i < 5; ++i)
             {
                 delay[i] = std::make_shared<DelayNode>(ac, 0.04f);
-                delay[i]->delayTime()->setFloat(delays[i]);
+                delay[i]->delayTime()->setValue(delays[i]);
                 ac.connect(delay[i], resonanceSum, 0, 0);
                 ac.connect(delaySum, delay[i], 0, 0);
             }

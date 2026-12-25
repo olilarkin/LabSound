@@ -47,7 +47,7 @@ public:
     virtual const char* name() const override { return static_name(); }
     static AudioNodeDescriptor * desc();
 
-    std::shared_ptr<AudioSetting> delayTime();
+    std::shared_ptr<AudioParam> delayTime();
 };
 
 }  // namespace lab

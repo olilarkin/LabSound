@@ -12,7 +12,7 @@ namespace lab
 {
 
 
-DelayProcessor::DelayProcessor(float sampleRate, double maxDelayTime, std::shared_ptr<AudioSetting> t)
+DelayProcessor::DelayProcessor(float sampleRate, double maxDelayTime, std::shared_ptr<AudioParam> t)
     : AudioDSPKernelProcessor()
     , m_maxDelayTime(maxDelayTime)
     , m_sampleRate(sampleRate)

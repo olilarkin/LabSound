@@ -22,7 +22,7 @@ class BPMDelay : public DelayNode
     void recomputeDelay()
     {
         float dT = float(60.0f * noteDivision) / tempo;
-        delayTime()->setFloat(dT);
+        delayTime()->setValue(dT);
     }
 
 public:

@@ -13,11 +13,14 @@
 namespace lab
 {
 
-static AudioSettingDescriptor s_delayTimeSettings[] = {{"delayTime", "DELY", SettingType::Float}, nullptr};
+// delayTime is an a-rate AudioParam. Its nominal range is [0, maxDelayTime]; the
+// descriptor is static, so it carries the largest maxDelayTime the specification
+// allows and the kernel clamps to the node's own maximum.
+static AudioParamDescriptor s_delayTimeParams[] = {{"delayTime", "DELY", 0.0, 0.0, 180.0}, nullptr};
 
 AudioNodeDescriptor * DelayNode::desc()
 {
-    static AudioNodeDescriptor d {nullptr, s_delayTimeSettings, 1};
+    static AudioNodeDescriptor d {s_delayTimeParams, nullptr, 1};
     return &d;
 }
 
@@ -28,12 +31,12 @@ DelayNode::DelayNode(AudioContext& ac, double maxDelayTime)
         maxDelayTime = 0;  // delay node can't predict the future
 
     m_processor = std::make_unique<DelayProcessor>(ac.sampleRate(), 
-        maxDelayTime, setting("delayTime"));
+        maxDelayTime, param("delayTime"));
 
     initialize();
 }
 
-std::shared_ptr<AudioSetting> DelayNode::delayTime()
+std::shared_ptr<AudioParam> DelayNode::delayTime()
 {
     return delayProcessor()->delayTime();
 }
