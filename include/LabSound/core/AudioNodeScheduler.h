@@ -66,6 +66,8 @@ public:
     int _renderLength = 0; // number of rendered frames in the current frame 
 
     float _sampleRate = 1;
+    double _startTime = -1;  // the times given to start() and stop(), in seconds
+    double _stopTime = -1;
 
     std::function<void()> _onEnded;
 

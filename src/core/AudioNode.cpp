@@ -140,6 +140,20 @@ bool AudioNodeScheduler::update(ContextRenderLock & r, int epoch_length, const c
     _renderOffset = 0;
     _renderLength = epoch_length;
 
+    // A node made before the context had a destination was given a sample rate of
+    // zero, and one made before a destination was replaced has the old rate; either
+    // way the frames worked out by start() and stop() are wrong. Redo them from the
+    // times that were asked for.
+    const float contextRate = r.context()->sampleRate();
+    if (contextRate > 0 && contextRate != _sampleRate)
+    {
+        _sampleRate = contextRate;
+        if (_startWhen != std::numeric_limits<uint64_t>::max() && _startTime >= 0)
+            _startWhen = static_cast<uint64_t>(_startTime * _sampleRate + 0.5);
+        if (_stopWhen != std::numeric_limits<uint64_t>::max() && _stopTime >= 0)
+            _stopWhen = static_cast<uint64_t>(_stopTime * _sampleRate + 0.5);
+    }
+
     switch (_playbackState)
     {
         case SchedulingState::UNSCHEDULED:
@@ -270,6 +284,7 @@ void AudioNodeScheduler::start(double when)
     // _epoch. _epoch is 0 for a freshly created source but becomes currentSampleFrame once the source has
     // been pulled, so an already-connected source started later drifted by ~currentTime. Round rather than
     // truncate (1024/44100*44100 = 1023.9999 would truncate to 1023, one frame early).
+    _startTime = when;
     _startWhen = static_cast<uint64_t>(when * _sampleRate + 0.5);
     _playbackState = SchedulingState::SCHEDULED;
 }
@@ -301,6 +316,7 @@ void AudioNodeScheduler::stop(double when)
 
     // let the scheduler know when to activate the STOPPING state
     // Absolute frame (see start()).
+    _stopTime = when;
     _stopWhen = static_cast<uint64_t>(when * _sampleRate + 0.5);
 }
 
