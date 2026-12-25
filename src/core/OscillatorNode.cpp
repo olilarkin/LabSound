@@ -259,6 +259,14 @@ void OscillatorNode::process_oscillator(ContextRenderLock & r, int bufferSize, i
         }
     }
     
+    // The nominal range of frequency is [-Nyquist, Nyquist] for the context's
+    // sample rate, which the parameter's fixed descriptor cannot express.
+    {
+        const float nyquist = 0.5f * sample_rate;
+        for (int i = quantumFrameOffset; i < nonSilentFramesToProcess; ++i)
+            phaseIncrements[i] = std::max(-nyquist, std::min(nyquist, phaseIncrements[i]));
+    }
+
     if (m_detune->hasSampleAccurateValues())
     {
         // Get the sample-accurate detune values.
