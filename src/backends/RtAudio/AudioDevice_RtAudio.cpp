@@ -17,10 +17,9 @@
 namespace lab
 {
 
-// there can only be one audio context. More than one introduces data races
-// in internal RtAudio mutexes.
-
-static RtAudio* g_rtaudio_ctx = nullptr;
+// Each device owns its RtAudio object. (There used to be one global object shared by
+// all devices: a second device closed and reopened the first one's stream, and
+// destroying either deleted the object the other was still using.)
 
 int rt_audio_callback(
     void * outputBuffer, void * inputBuffer,
@@ -50,13 +49,13 @@ AudioDevice_RtAudio::MakeAudioDeviceList()
         "windows_directsound",
         "rtaudio_dummy" };
 
-    if (!g_rtaudio_ctx)
-        g_rtaudio_ctx = new RtAudio();
+    // enumeration needs no stream: use an object of its own
+    RtAudio probe;
 
-    if (g_rtaudio_ctx->getDeviceCount() <= 0)
+    if (probe.getDeviceCount() <= 0)
         throw std::runtime_error("no rtaudio devices available!");
 
-    const auto api_enum = g_rtaudio_ctx->getCurrentApi();
+    const auto api_enum = probe.getCurrentApi();
     LOG_INFO("using rtaudio api %s", rt_audio_apis[static_cast<int>(api_enum)].c_str());
 
     auto to_flt_vec = [](const std::vector<unsigned int> & vec) {
@@ -66,9 +65,9 @@ AudioDevice_RtAudio::MakeAudioDeviceList()
     };
 
     std::vector<AudioDeviceInfo> devices;
-    for (uint32_t i = 0; i < g_rtaudio_ctx->getDeviceCount(); ++i)
+    for (uint32_t i = 0; i < probe.getDeviceCount(); ++i)
     {
-        RtAudio::DeviceInfo info = g_rtaudio_ctx->getDeviceInfo(i);
+        RtAudio::DeviceInfo info = probe.getDeviceInfo(i);
 
         if (info.probed)
         {
@@ -104,10 +103,10 @@ const bool kInterleaved = false;
 
 void AudioDevice_RtAudio::createContext()
 {
-    if (!g_rtaudio_ctx)
-        g_rtaudio_ctx = new RtAudio();
+    if (!_rtaudio)
+        _rtaudio = new RtAudio();
     
-    if (g_rtaudio_ctx->getDeviceCount() < 1)
+    if (_rtaudio->getDeviceCount() < 1)
     {
         LOG_ERROR("no audio devices available");
     }
@@ -119,7 +118,7 @@ void AudioDevice_RtAudio::createContext()
     }
 
 
-    g_rtaudio_ctx->showWarnings(true);
+    _rtaudio->showWarnings(true);
 
     // Translate AudioStreamConfig into RTAudio-native data structures
 
@@ -128,14 +127,14 @@ void AudioDevice_RtAudio::createContext()
     outputParams.nChannels = _outConfig.desired_channels;
     LOG_INFO("using output device idx: %i", _outConfig.device_index);
     if (_outConfig.device_index >= 0)
-        LOG_INFO("using output device name: %s", g_rtaudio_ctx->getDeviceInfo(outputParams.deviceId).name.c_str());
+        LOG_INFO("using output device name: %s", _rtaudio->getDeviceInfo(outputParams.deviceId).name.c_str());
 
     RtAudio::StreamParameters inputParams;
     inputParams.deviceId = _inConfig.device_index;
     inputParams.nChannels = _inConfig.desired_channels;
     LOG_INFO("using input device idx: %i", _inConfig.device_index);
     if (_inConfig.device_index >= 0)
-        LOG_INFO("using input device name: %s", g_rtaudio_ctx->getDeviceInfo(inputParams.deviceId).name.c_str());
+        LOG_INFO("using input device name: %s", _rtaudio->getDeviceInfo(inputParams.deviceId).name.c_str());
 
     authoritativeDeviceSampleRateAtRuntime = _outConfig.desired_samplerate;
 
@@ -147,7 +146,7 @@ void AudioDevice_RtAudio::createContext()
 
     if (_inConfig.desired_channels > 0)
     {
-        auto inDeviceInfo = g_rtaudio_ctx->getDeviceInfo(inputParams.deviceId);
+        auto inDeviceInfo = _rtaudio->getDeviceInfo(inputParams.deviceId);
         if (inDeviceInfo.probed && inDeviceInfo.inputChannels > 0)
         {
             // ensure that the number of input channels buffered does not exceed the number available.
@@ -173,7 +172,7 @@ void AudioDevice_RtAudio::createContext()
 
     try
     {
-        g_rtaudio_ctx->openStream(
+        _rtaudio->openStream(
                 (outputParams.nChannels > 0) ? &outputParams : nullptr,
                 (inputParams.nChannels > 0) ? &inputParams : nullptr,
                 RTAUDIO_FLOAT32,
@@ -199,23 +198,23 @@ AudioDevice_RtAudio::AudioDevice_RtAudio(
 
 AudioDevice_RtAudio::~AudioDevice_RtAudio()
 {
-    if (g_rtaudio_ctx) {
-        if (g_rtaudio_ctx->isStreamOpen())
-            g_rtaudio_ctx->closeStream();
+    if (_rtaudio) {
+        if (_rtaudio->isStreamOpen())
+            _rtaudio->closeStream();
 
-        delete g_rtaudio_ctx;
-        g_rtaudio_ctx = nullptr;
+        delete _rtaudio;
+        _rtaudio = nullptr;
     }
 }
 
 void AudioDevice_RtAudio::backendReinitialize()
 {
-    if (g_rtaudio_ctx) {
-        if (g_rtaudio_ctx->isStreamOpen())
-            g_rtaudio_ctx->closeStream();
+    if (_rtaudio) {
+        if (_rtaudio->isStreamOpen())
+            _rtaudio->closeStream();
 
-        delete g_rtaudio_ctx;
-        g_rtaudio_ctx = nullptr;
+        delete _rtaudio;
+        _rtaudio = nullptr;
     }
     createContext();
 }
@@ -223,12 +222,12 @@ void AudioDevice_RtAudio::backendReinitialize()
 
 void AudioDevice_RtAudio::start()
 {
-    ASSERT(g_rtaudio_ctx);
+    ASSERT(_rtaudio);
     ASSERT(authoritativeDeviceSampleRateAtRuntime != 0.f);  // something went very wrong
     try
     {
-        if (!g_rtaudio_ctx->isStreamRunning())
-            g_rtaudio_ctx->startStream();
+        if (!_rtaudio->isStreamRunning())
+            _rtaudio->startStream();
     }
     catch (const RtAudioError & e)
     {
@@ -238,11 +237,11 @@ void AudioDevice_RtAudio::start()
 
 void AudioDevice_RtAudio::stop()
 {
-    ASSERT(g_rtaudio_ctx);
+    ASSERT(_rtaudio);
     try
     {
-        if (g_rtaudio_ctx->isStreamRunning())
-            g_rtaudio_ctx->stopStream();
+        if (_rtaudio->isStreamRunning())
+            _rtaudio->stopStream();
     }
     catch (const RtAudioError & e)
     {
@@ -252,10 +251,10 @@ void AudioDevice_RtAudio::stop()
 
 bool AudioDevice_RtAudio::isRunning() const
 {
-    ASSERT(g_rtaudio_ctx);
+    ASSERT(_rtaudio);
     try
     {
-        return g_rtaudio_ctx->isStreamRunning();
+        return _rtaudio->isStreamRunning();
     }
     catch (const RtAudioError & e)
     {

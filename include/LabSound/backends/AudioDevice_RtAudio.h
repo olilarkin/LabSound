@@ -12,6 +12,8 @@
 
 class RtAudio;
 
+class RtAudio;
+
 namespace lab
 {
 
@@ -20,6 +22,7 @@ class AudioDevice_RtAudio : public AudioDevice
     std::unique_ptr<AudioBus> _renderBus;
     std::unique_ptr<AudioBus> _inputBus;
     SamplingInfo samplingInfo;
+    RtAudio * _rtaudio = nullptr;  // this device's RtAudio object
     int _remainder = 0;  // frames of _renderBus not yet delivered to the device
 
     void createContext();
