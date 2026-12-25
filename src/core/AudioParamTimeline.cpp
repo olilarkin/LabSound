@@ -130,13 +130,8 @@ void AudioParamTimeline::insertEvent(const ParamEvent & event)
             }
         }
 
-        // Overwrite same event type and time.
-        if (m_events[i].time() == insertTime && m_events[i].type() == event.type())
-        {
-            m_events[i] = event;
-            return;
-        }
-
+        // An event added at a time where there already are events goes after
+        // them: events at equal times apply in the order they were scheduled.
         if (m_events[i].time() > insertTime)
         {
             break;
