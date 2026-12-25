@@ -31,7 +31,7 @@ const double RealtimeAnalyser::DefaultMaxDecibels = -30;
 // All FFT implementations are expected to handle power-of-two sizes MinFFTSize <= size <= MaxFFTSize.
 const int RealtimeAnalyser::DefaultFFTSize = 2048;
 const int RealtimeAnalyser::MinFFTSize = 32;
-const int RealtimeAnalyser::MaxFFTSize = 2048;
+const int RealtimeAnalyser::MaxFFTSize = 32768;
 const int RealtimeAnalyser::InputBufferSize = RealtimeAnalyser::MaxFFTSize * 2;
 
 RealtimeAnalyser::RealtimeAnalyser(int fftSize)

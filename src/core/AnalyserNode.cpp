@@ -96,7 +96,7 @@ AnalyserNode::AnalyserNode(AudioContext & ac, int fftSize)
 AnalyserNode::AnalyserNode(AudioContext & ac)
 : AudioBasicInspectorNode(ac, *desc())
 {
-    shared_construction(1024u);
+    shared_construction(2048u);
     initialize();
 }
 
