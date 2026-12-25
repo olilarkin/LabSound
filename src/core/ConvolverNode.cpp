@@ -379,7 +379,10 @@ void ConvolverNode::process(ContextRenderLock & r, int bufferSize)
 
 void ConvolverNode::reset(ContextRenderLock &)
 {
-    _kernels.clear();
+    // Forget the audio in flight, not the impulse response: build the kernels
+    // again from it, to be swapped in at the next quantum. (This used to clear
+    // the kernels, after which the node was silent until a new response was set.)
+    _activateNewImpulse();
 }
 
 bool ConvolverNode::propagatesSilence(ContextRenderLock & r) const
