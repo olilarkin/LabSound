@@ -295,10 +295,16 @@ void OscillatorNode::process_oscillator(ContextRenderLock & r, int bufferSize, i
             for (int i = quantumFrameOffset; i < nonSilentFramesToProcess; ++i)
             {
                 float amp = amplitudes[i];
-                if (phase < pi)
-                    destP[i] = static_cast<float>(bias[i] - amp + (2.f * amp / pi * phase));
+                // The spec's triangle is an odd function: 0 at phase 0, +1 at pi / 2,
+                // back through 0 at pi, -1 at 3 pi / 2.
+                double tri;
+                if (phase < 0.5 * pi)
+                    tri = 2.0 * phase / pi;
+                else if (phase < 1.5 * pi)
+                    tri = 2.0 - 2.0 * phase / pi;
                 else
-                    destP[i] = static_cast<float>(bias[i] + 3.f * amp - (2.f * amp / pi *  phase));
+                    tri = 2.0 * phase / pi - 4.0;
+                destP[i] = static_cast<float>(bias[i] + amp * tri);
                 
                 phase += phaseIncrements[i];
                 phase = wrapPhase(phase);
