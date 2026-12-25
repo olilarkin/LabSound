@@ -5,6 +5,7 @@
 #ifndef AudioBus_h
 #define AudioBus_h
 
+#include <stdexcept>
 #include "LabSound/core/AudioChannel.h"
 #include "LabSound/core/Mixing.h"
 #include <iostream>
@@ -44,11 +45,17 @@ public:
     void setNumberOfChannels(ContextRenderLock&, int c);
 
     // Use this when looping over channels
-    AudioChannel * channel(int channel) { return m_channels[channel].get(); }
+    // (IndexSizeError in the specification for a channel the bus does not have)
+    AudioChannel * channel(int channel)
+    {
+        if (channel < 0 || channel >= static_cast<int>(m_channels.size()))
+            throw std::out_of_range("AudioBus::channel: no such channel");
+        return m_channels[channel].get();
+    }
 
     const AudioChannel * channel(int channel) const
     {
-        return const_cast<AudioBus *>(this)->m_channels[channel].get();
+        return const_cast<AudioBus *>(this)->channel(channel);
     }
 
     // use this when accessing channels semantically
