@@ -126,6 +126,7 @@ public:
 
     void getAzimuthElevation(ContextRenderLock & r, double * outAzimuth, double * outElevation);
     bool processSampleAccurate(ContextRenderLock & r, AudioBus * source, AudioBus * destination, int bufferSize);
+    bool sampleAccurateGains(ContextRenderLock & r, float * gains, int bufferSize);
     float dopplerRate(ContextRenderLock & r);
 
     // Accessors for dynamically calculated gain values.

@@ -295,6 +295,21 @@ void PannerNode::process(ContextRenderLock & r, int bufferSize)
                   *source, *destination,
                   _self->_scheduler._renderOffset, _self->_scheduler._renderLength);
 
+    // With automated positions or orientations the distance and cone gains are
+    // computed for every sample frame, for the HRTF model too. (Its direction is
+    // per quantum by nature: it picks a measured response for the quantum and
+    // cross-fades to it from the previous one.)
+    if (bufferSize > 0 && bufferSize <= AudioNode::ProcessingSizeInFrames)
+    {
+        float gainValues[AudioNode::ProcessingSizeInFrames];
+        if (sampleAccurateGains(r, gainValues, bufferSize))
+        {
+            destination->copyWithSampleAccurateGainValuesFrom(*destination, gainValues, bufferSize);
+            m_lastGain = gainValues[bufferSize - 1];
+            return;
+        }
+    }
+
     // Get the distance and cone gain.
     float totalGain = distanceConeGain(r);
 
@@ -552,6 +567,56 @@ float PannerNode::dopplerRate(ContextRenderLock & r)
     }
 
     return static_cast<float>(dopplerShift);
+}
+
+// The product of the distance and cone gains for every frame of the quantum.
+// Returns false, having done nothing, if none of the positions and orientations
+// they depend on varies within the quantum.
+bool PannerNode::sampleAccurateGains(ContextRenderLock & r, float * gains, int bufferSize)
+{
+    auto listener = r.context()->listener();
+
+    std::shared_ptr<AudioParam> params[9] = {
+        positionX(), positionY(), positionZ(),
+        orientationX(), orientationY(), orientationZ(),
+        listener->positionX(), listener->positionY(), listener->positionZ()};
+
+    bool any = false;
+    for (auto & p : params)
+        any = any || (p && p->hasSampleAccurateValues());
+    if (!any)
+        return false;
+
+    float values[9][AudioNode::ProcessingSizeInFrames];
+    for (int p = 0; p < 9; ++p)
+    {
+        if (params[p]->hasSampleAccurateValues())
+            params[p]->calculateSampleAccurateValues(r, values[p], bufferSize);
+        else
+            std::fill(values[p], values[p] + bufferSize, params[p]->finalValue(r));
+    }
+
+    double distanceGain = 1, coneGain = 1;
+    for (int i = 0; i < bufferSize; ++i)
+    {
+        bool moved = i == 0;
+        for (int p = 0; p < 9 && !moved; ++p)
+            moved = values[p][i] != values[p][i - 1];
+
+        if (moved)
+        {
+            const FloatPoint3D position = {values[0][i], values[1][i], values[2][i]};
+            const FloatPoint3D orientation = {values[3][i], values[4][i], values[5][i]};
+            const FloatPoint3D listenerPosition = {values[6][i], values[7][i], values[8][i]};
+            distanceGain = m_distanceEffect->gain(magnitude(position - listenerPosition));
+            coneGain = m_coneEffect->gain(position, orientation, listenerPosition);
+        }
+        gains[i] = static_cast<float>(distanceGain * coneGain);
+    }
+
+    m_distanceGain->setValue(static_cast<float>(distanceGain));
+    m_coneGain->setValue(static_cast<float>(coneGain));
+    return true;
 }
 
 // Equal-power panning with every position and orientation evaluated per sample
