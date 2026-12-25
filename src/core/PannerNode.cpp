@@ -23,6 +23,7 @@
 #include "internal/HRTFPanner.h"
 #include "internal/Panner.h"
 
+#include <stdexcept>
 using namespace std;
 
 namespace lab
@@ -599,6 +600,9 @@ float PannerNode::refDistance()
 }
 void PannerNode::setRefDistance(float refDistance)
 {
+    // RangeError in the specification
+    if (!(refDistance >= 0))
+        throw std::out_of_range("PannerNode: refDistance must not be negative");
     m_refDistance->setFloat(refDistance);
 }
 
@@ -608,6 +612,9 @@ float PannerNode::maxDistance()
 }
 void PannerNode::setMaxDistance(float maxDistance)
 {
+    // RangeError in the specification
+    if (!(maxDistance > 0))
+        throw std::out_of_range("PannerNode: maxDistance must be positive");
     m_maxDistance->setFloat(maxDistance);
 }
 
@@ -617,6 +624,9 @@ float PannerNode::rolloffFactor()
 }
 void PannerNode::setRolloffFactor(float rolloffFactor)
 {
+    // RangeError in the specification
+    if (!(rolloffFactor >= 0))
+        throw std::out_of_range("PannerNode: rolloffFactor must not be negative");
     m_rolloffFactor->setFloat(rolloffFactor);
 }
 
@@ -644,6 +654,9 @@ float PannerNode::coneOuterGain() const
 }
 void PannerNode::setConeOuterGain(float angle)
 {
+    // InvalidStateError in the specification
+    if (!(angle >= 0 && angle <= 1))
+        throw std::invalid_argument("PannerNode: coneOuterGain must be between 0 and 1");
     m_coneEffect->setOuterGain(angle);
 }
 
