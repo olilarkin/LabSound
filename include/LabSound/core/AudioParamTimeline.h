@@ -74,12 +74,17 @@ private:
             , m_timeConstant(rhs.m_timeConstant)
             , m_duration(rhs.m_duration)
             , m_curve(rhs.m_curve)
+            , m_hasStart(rhs.m_hasStart)
+            , m_startTime(rhs.m_startTime)
+            , m_startValue(rhs.m_startValue)
         {
         }
 
         const ParamEvent & operator=(const ParamEvent & rhs)
         {
-
+            m_hasStart = rhs.m_hasStart;
+            m_startTime = rhs.m_startTime;
+            m_startValue = rhs.m_startValue;
             m_type = rhs.m_type;
             m_value = rhs.m_value;
             m_time = rhs.m_time;
@@ -96,6 +101,20 @@ private:
         double duration() const { return m_duration; }
         std::vector<float> & curve() { return m_curve; }
 
+        // Where the event's automation starts from, captured by the renderer the
+        // first time it reaches the event: the value a SetTarget approaches its
+        // target from, or the (time, value) a ramp starts at when that cannot be
+        // read off the preceding event.
+        bool hasStart() const { return m_hasStart; }
+        double startTime() const { return m_startTime; }
+        float startValue() const { return m_startValue; }
+        void setStart(double time, float value)
+        {
+            m_hasStart = true;
+            m_startTime = time;
+            m_startValue = value;
+        }
+
     private:
         unsigned m_type;
         float m_value;
@@ -105,9 +124,13 @@ private:
         double m_timeConstant;
         double m_duration;
         std::vector<float> m_curve;
+        bool m_hasStart = false;
+        double m_startTime = 0;
+        float m_startValue = 0;
     };
 
     void insertEvent(const ParamEvent &);
+    float valueAtTime(int governingIndex, double time, float previousValue);
     float valuesForTimeRangeImpl(double startTime, double endTime, float defaultValue,
                                  float * values, size_t numberOfValues, double sampleRate, double controlRate);
 

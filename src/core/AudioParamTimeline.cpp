@@ -13,6 +13,7 @@
 #include "internal/AudioUtilities.h"
 
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 
 using namespace std;
@@ -214,6 +215,128 @@ float AudioParamTimeline::valuesForTimeRange(
     return valuesForTimeRangeImpl(startTime, endTime, defaultValue, values, numberOfValues, sampleRate, controlRate);
 }
 
+// The value of a SetValueCurve event at time t: linear interpolation between
+// adjacent curve points, holding the end points outside [T0, T0 + Td].
+static float valueCurveAt(std::vector<float> & curve, double curveStart, double duration, double t)
+{
+    const size_t n = curve.size();
+    if (!n)
+        return 0;
+    if (n == 1 || duration <= 0 || t >= curveStart + duration)
+        return curve[n - 1];
+    if (t <= curveStart)
+        return curve[0];
+
+    const double position = static_cast<double>(n - 1) * (t - curveStart) / duration;
+    const size_t k = static_cast<size_t>(position);
+    if (k >= n - 1)
+        return curve[n - 1];
+
+    const float f = static_cast<float>(position - static_cast<double>(k));
+    return (1 - f) * curve[k] + f * curve[k + 1];
+}
+
+// The automation value at time t.
+// governingIndex is the last event whose time is <= t, or -1 if t is before the
+// first event. previousValue is the value of the preceding frame.
+float AudioParamTimeline::valueAtTime(int governingIndex, double t, float previousValue)
+{
+    const int n = static_cast<int>(m_events.size());
+    ParamEvent * event = governingIndex >= 0 ? &m_events[governingIndex] : nullptr;
+    ParamEvent * next = governingIndex + 1 < n ? &m_events[governingIndex + 1] : nullptr;
+
+    const bool rampAhead = next && (next->type() == ParamEvent::LinearRampToValue
+                                    || next->type() == ParamEvent::ExponentialRampToValue);
+
+    if (rampAhead)
+    {
+        // A ramp runs from (T0, V0), given by what precedes it, to its own (T1, V1).
+        double t0 = 0;
+        float v0 = 0;
+
+        if (!event)
+        {
+            // Nothing precedes the ramp: hold the current value until the ramp's end time.
+            return previousValue;
+        }
+
+        switch (event->type())
+        {
+            case ParamEvent::SetValueCurve:
+            {
+                // The curve plays out first; the ramp then starts from the end of the
+                // curve, as if setValueAtTime(V[N-1], T0 + Td) had been called.
+                const double curveEnd = event->time() + event->duration();
+                if (t < curveEnd)
+                    return valueCurveAt(event->curve(), event->time(), event->duration(), t);
+                t0 = curveEnd;
+                v0 = event->curve().empty() ? previousValue : event->curve().back();
+                break;
+            }
+
+            case ParamEvent::SetTarget:
+            {
+                // The ramp starts where the SetTarget automation is when the ramp takes
+                // over, so that the curve is continuous. That point is captured when
+                // the SetTarget event is entered (see valuesForTimeRangeImpl); if the
+                // ramp was scheduled after that, it starts from here and now.
+                if (!next->hasStart())
+                    next->setStart(t, previousValue);
+                t0 = next->startTime();
+                v0 = next->startValue();
+                break;
+            }
+
+            default:
+                t0 = event->time();
+                v0 = event->value();
+                break;
+        }
+
+        const double t1 = next->time();
+        const float v1 = next->value();
+        if (!(t1 > t0))
+            return v0;
+
+        const double x = (t - t0) / (t1 - t0);
+
+        if (next->type() == ParamEvent::LinearRampToValue)
+            return static_cast<float>(v0 + (v1 - v0) * x);
+
+        // v(t) = V0 * (V1 / V0) ^ ((t - T0) / (T1 - T0)). If V0 and V1 have opposite
+        // signs, or V0 is zero, v(t) = V0 for T0 <= t < T1.
+        if (v0 == 0 || (v0 < 0) != (v1 < 0) || v1 == 0)
+            return v0;
+
+        return static_cast<float>(static_cast<double>(v0) * pow(static_cast<double>(v1) / static_cast<double>(v0), x));
+    }
+
+    if (!event)
+        return previousValue;  // before the first event
+
+    switch (event->type())
+    {
+        case ParamEvent::SetTarget:
+        {
+            // v(t) = V1 + (V0 - V1) * e^(-(t - T0) / tau); a zero time constant jumps
+            // straight to the target.
+            const float target = event->value();
+            const double timeConstant = event->timeConstant();
+            if (!(timeConstant > 0))
+                return target;
+            const float start = event->hasStart() ? event->startValue() : previousValue;
+            return static_cast<float>(target + (start - target) * exp(-(t - event->time()) / timeConstant));
+        }
+
+        case ParamEvent::SetValueCurve:
+            return valueCurveAt(event->curve(), event->time(), event->duration(), t);
+
+        default:
+            // SetValue, or a ramp that has reached its end value.
+            return event->value();
+    }
+}
+
 float AudioParamTimeline::valuesForTimeRangeImpl(
     double startTime,
     double endTime,
@@ -223,234 +346,58 @@ float AudioParamTimeline::valuesForTimeRangeImpl(
     double sampleRate,
     double controlRate)
 {
+    // The caller holds m_eventsMutex.
     if (!values)
         return defaultValue;
 
-    // The caller holds m_eventsMutex.
-    // Return default value if there are no events matching the desired time range.
-    if (!m_events.size() || endTime <= m_events[0].time())
-    {
-        for (unsigned i = 0; i < numberOfValues; ++i)
-            values[i] = defaultValue;
-        return defaultValue;
-    }
-
-    // Maintain a running time and index for writing the values buffer.
-    double currentTime = startTime;
-    unsigned writeIndex = 0;
-
-    // If first event is after startTime then fill initial part of values buffer with defaultValue
-    // until we reach the first event time.
-    double firstEventTime = m_events[0].time();
-    if (firstEventTime > startTime)
-    {
-        double fillToTime = std::min(endTime, firstEventTime);
-        size_t fillToFrame = AudioUtilities::timeToSampleFrame(fillToTime - startTime, sampleRate);
-        fillToFrame = std::min(fillToFrame, numberOfValues);
-        for (; writeIndex < fillToFrame; ++writeIndex)
-            values[writeIndex] = defaultValue;
-
-        currentTime = fillToTime;
-    }
-
     float value = defaultValue;
 
-    // Go through each event and render the value buffer where the times overlap,
-    // stopping when we've rendered all the requested values.
-    // FIXME: could try to optimize by avoiding having to iterate starting from the very first event
-    // and keeping track of a "current" event index.
-    int n = static_cast<int>(m_events.size());
-    for (int i = 0; i < n && writeIndex < numberOfValues; ++i)
+    if (m_events.empty() || !(sampleRate > 0))
     {
-        ParamEvent & event = m_events[i];
-        ParamEvent * nextEvent = i < n - 1 ? &(m_events[i + 1]) : 0;
-
-        // Wait until we get a more recent event.
-        if (nextEvent && nextEvent->time() < currentTime)
-            continue;
-
-        float value1 = event.value();
-        double time1 = event.time();
-        float value2 = nextEvent ? nextEvent->value() : value1;
-        double time2 = nextEvent ? nextEvent->time() : endTime + 1;
-
-        double deltaTime = time2 - time1;
-        float k = static_cast<float>(deltaTime > 0 ? 1 / deltaTime : 0);
-        double sampleFrameTimeIncr = 1 / sampleRate;
-
-        double fillToTime = std::min(endTime, time2);
-        size_t fillToFrame = AudioUtilities::timeToSampleFrame(fillToTime - startTime, sampleRate);
-        fillToFrame = std::min(fillToFrame, numberOfValues);
-
-        ParamEvent::Type nextEventType = nextEvent ? static_cast<ParamEvent::Type>(nextEvent->type()) : ParamEvent::LastType /* unknown */;
-
-        // First handle linear and exponential ramps which require looking ahead to the next event.
-        if (nextEventType == ParamEvent::LinearRampToValue)
-        {
-            for (; writeIndex < fillToFrame; ++writeIndex)
-            {
-                float x = static_cast<float>(currentTime - time1) * k;
-                value = (1 - x) * value1 + x * value2;
-                values[writeIndex] = value;
-                currentTime += sampleFrameTimeIncr;
-            }
-        }
-        else if (nextEventType == ParamEvent::ExponentialRampToValue)
-        {
-            if (value1 <= 0 || value2 <= 0)
-            {
-                // Handle negative values error case by propagating previous value.
-                for (; writeIndex < fillToFrame; ++writeIndex)
-                    values[writeIndex] = value;
-            }
-            else
-            {
-                float numSampleFrames = static_cast<float>(deltaTime * sampleRate);
-                // The value goes exponentially from value1 to value2 in a duration of deltaTime seconds (corresponding to numSampleFrames).
-                // Compute the per-sample multiplier.
-                float multiplier = powf(value2 / value1, 1 / numSampleFrames);
-
-                // Set the starting value of the exponential ramp. This is the same as multiplier ^
-                // AudioUtilities::timeToSampleFrame(currentTime - time1, sampleRate), but is more
-                // accurate, especially if multiplier is close to 1.
-                value = value1 * powf(value2 / value1, AudioUtilities::timeToSampleFrame(currentTime - time1, sampleRate) / numSampleFrames);
-
-                for (; writeIndex < fillToFrame; ++writeIndex)
-                {
-                    values[writeIndex] = value;
-                    value *= multiplier;
-                    currentTime += sampleFrameTimeIncr;
-                }
-            }
-        }
-        else
-        {
-            // Handle event types not requiring looking ahead to the next event.
-            switch (event.type())
-            {
-                case ParamEvent::SetValue:
-                case ParamEvent::LinearRampToValue:
-                case ParamEvent::ExponentialRampToValue:
-                {
-                    currentTime = fillToTime;
-
-                    // Simply stay at a constant value.
-                    value = event.value();
-                    for (; writeIndex < fillToFrame; ++writeIndex)
-                        values[writeIndex] = value;
-
-                    break;
-                }
-
-                case ParamEvent::SetTarget:
-                {
-                    currentTime = fillToTime;
-
-                    // Exponential approach to target value with given time constant.
-                    float target = event.value();
-                    double timeConstant = event.timeConstant();
-                    float discreteTimeConstant = static_cast<float>(AudioUtilities::discreteTimeConstantForSampleRate(timeConstant, controlRate));
-
-                    for (; writeIndex < fillToFrame; ++writeIndex)
-                    {
-                        values[writeIndex] = value;
-                        value += (target - value) * discreteTimeConstant;
-                    }
-
-                    break;
-                }
-
-                case ParamEvent::SetValueCurve:
-                {
-                    std::vector<float> & curve = event.curve();
-                    float * curveData = curve.size() > 0 ? curve.data() : 0;
-                    size_t numberOfCurvePoints = curve.size() > 0 ? curve.size() : 0;
-
-                    // Curve events have duration, so don't just use next event time.
-                    double duration = event.duration();
-
-                    // How much to step the curve index for each frame.  This is basically the term
-                    // (N - 1)/Td in the specification.
-                    float curvePointsPerFrame = static_cast<float>((numberOfCurvePoints - 1) / duration / sampleRate);
-
-                    if (curve.size() == 0 || !curveData || !numberOfCurvePoints || duration <= 0 || sampleRate <= 0)
-                    {
-                        // Error condition - simply propagate previous value.
-                        currentTime = fillToTime;
-                        for (; writeIndex < fillToFrame; ++writeIndex)
-                            values[writeIndex] = value;
-                        break;
-                    }
-
-                    // Save old values and recalculate information based on the curve's duration
-                    // instead of the next event time.
-                    size_t nextEventFillToFrame = fillToFrame;
-                    double nextEventFillToTime = fillToTime;
-                    fillToTime = std::min(endTime, time1 + duration);
-
-                    // |fillToTime| can be greater than |startTime| when the end of the
-                    // setValueCurve automation has been reached, but the next automation has not
-                    // yet started. In this case, |fillToTime| is clipped to |time1|+|duration|
-                    // above, but |startTime| will keep increasing (because the current time is
-                    // increasing).
-                    fillToFrame = AudioUtilities::timeToSampleFrame(std::max(0.0, fillToTime - startTime), sampleRate);
-
-                    fillToFrame = std::min(fillToFrame, numberOfValues);
-
-                    // Index into the curve data using a floating-point value.
-                    // We're scaling the number of curve points by the duration (see curvePointsPerFrame).
-                    float curveVirtualIndex = 0;
-                    if (time1 < currentTime)
-                    {
-                        // Index somewhere in the middle of the curve data.
-                        // Don't use timeToSampleFrame() since we want the exact floating-point frame.
-                        float frameOffset = static_cast<float>((currentTime - time1) * sampleRate);
-                        curveVirtualIndex = curvePointsPerFrame * frameOffset;
-                    }
-
-                    // Render the stretched curve data, linearly interpolating between
-                    // adjacent curve points: k = floor((N - 1) / Td * (t - T0)), and v(t)
-                    // lies between V[k] and V[k + 1].
-                    const float lastCurveIndex = static_cast<float>(numberOfCurvePoints - 1);
-                    for (; writeIndex < fillToFrame; ++writeIndex)
-                    {
-                        const float position = curveVirtualIndex;
-                        curveVirtualIndex += curvePointsPerFrame;
-
-                        if (position >= lastCurveIndex)
-                            value = curveData[numberOfCurvePoints - 1];
-                        else
-                        {
-                            const size_t k = static_cast<size_t>(position);
-                            const float f = position - static_cast<float>(k);
-                            value = (1 - f) * curveData[k] + f * curveData[k + 1];
-                        }
-
-                        values[writeIndex] = value;
-                    }
-
-                    // Once the curve's duration has elapsed the value stays at the final curve value.
-                    if (fillToFrame < nextEventFillToFrame || endTime >= time1 + duration)
-                        value = curveData[numberOfCurvePoints - 1];
-
-                    // If there's any time left after the duration of this event and the start
-                    // of the next, then just propagate the last value.
-                    for (; writeIndex < nextEventFillToFrame; ++writeIndex)
-                        values[writeIndex] = value;
-
-                    // Re-adjust current time
-                    currentTime = nextEventFillToTime;
-
-                    break;
-                }
-            }
-        }
+        for (size_t i = 0; i < numberOfValues; ++i)
+            values[i] = value;
+        return value;
     }
 
-    // If there's any time left after processing the last event then just propagate the last value
-    // to the end of the values buffer.
-    for (; writeIndex < numberOfValues; ++writeIndex)
-        values[writeIndex] = value;
+    // Every frame is evaluated at its own time, from the closed-form automation
+    // curves and the exact event times; nothing is rounded to a frame boundary or
+    // integrated step by step. An event takes effect on the first frame whose time
+    // is >= the event time. The small tolerance only absorbs rounding in the frame
+    // times themselves.
+    const double frameDuration = 1.0 / sampleRate;
+    const double tolerance = frameDuration * 1e-4;
+    const int n = static_cast<int>(m_events.size());
+    int governing = -1;
+
+    for (size_t i = 0; i < numberOfValues; ++i)
+    {
+        const double t = startTime + static_cast<double>(i) * frameDuration;
+
+        while (governing + 1 < n && m_events[governing + 1].time() <= t + tolerance)
+        {
+            ++governing;
+            ParamEvent & entered = m_events[governing];
+
+            if (entered.type() == ParamEvent::SetTarget && !entered.hasStart())
+            {
+                // The exponential approach starts from the value just before the event.
+                entered.setStart(entered.time(), value);
+
+                // A ramp already scheduled after it starts from that same point.
+                if (governing + 1 < n)
+                {
+                    ParamEvent & following = m_events[governing + 1];
+                    if ((following.type() == ParamEvent::LinearRampToValue
+                         || following.type() == ParamEvent::ExponentialRampToValue)
+                        && !following.hasStart())
+                        following.setStart(entered.time(), value);
+                }
+            }
+        }
+
+        value = valueAtTime(governing, t, value);
+        values[i] = value;
+    }
 
     return value;
 }
