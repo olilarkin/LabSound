@@ -14,6 +14,10 @@
 #include "internal/Biquad.h"
 #include <algorithm>
 
+#include <limits>
+#include <stdexcept>
+#include <vector>
+#include <cmath>
 namespace lab
 {
 
@@ -202,17 +206,63 @@ public:
 
     void getFrequencyResponse(ContextRenderLock & r, const std::vector<float> & frequencyHz, std::vector<float> & magResponse, std::vector<float> & phaseResponse)
     {
-        if (!frequencyHz.size() || !magResponse.size() || !phaseResponse.size())
+        // InvalidAccessError in the specification
+        if (frequencyHz.size() != magResponse.size() || frequencyHz.size() != phaseResponse.size())
+            throw std::invalid_argument("BiquadFilterNode::getFrequencyResponse: the three arrays must have the same length");
+
+        const size_t n = frequencyHz.size();
+        if (!n)
             return;
 
-        size_t n = std::min(frequencyHz.size(), std::min(magResponse.size(), phaseResponse.size()));
-
-        // @todo
-        if (n)
+        const float nan = std::numeric_limits<float>::quiet_NaN();
+        const double sampleRate = r.context() ? r.context()->sampleRate() : 0;
+        if (!(sampleRate > 0))
         {
-            // std::unique_ptr<BiquadDSPKernel> responseKernel(new BiquadDSPKernel(this));
-            // responseKernel->getFrequencyResponse(r, nFrequencies, frequencyHz, magResponse, phaseResponse);
-            //biquadProcessor()->getFrequencyResponse(r, n, &frequencyHz[0], &magResponse[0], &phaseResponse[0]);
+            std::fill(magResponse.begin(), magResponse.end(), nan);
+            std::fill(phaseResponse.begin(), phaseResponse.end(), nan);
+            return;
+        }
+
+        // A filter with the current parameter values, separate from the ones that
+        // are rendering.
+        const double nyquist = sampleRate * 0.5;
+        double normalizedFrequency = m_frequency->value() / nyquist;
+        const double detune = m_detune->value();
+        if (detune)
+            normalizedFrequency *= std::pow(2.0, detune / 1200.0);
+        const double q_val = m_q->value();
+        const double gain = m_gain->value();
+
+        Biquad filter;
+        // clang-format off
+        switch (m_type->valueUint32())
+        {
+            case FilterType::LOWPASS:   filter.setLowpassParams(normalizedFrequency, q_val);       break;
+            case FilterType::HIGHPASS:  filter.setHighpassParams(normalizedFrequency, q_val);      break;
+            case FilterType::BANDPASS:  filter.setBandpassParams(normalizedFrequency, q_val);      break;
+            case FilterType::LOWSHELF:  filter.setLowShelfParams(normalizedFrequency, gain);       break;
+            case FilterType::HIGHSHELF: filter.setHighShelfParams(normalizedFrequency, gain);      break;
+            case FilterType::PEAKING:   filter.setPeakingParams(normalizedFrequency, q_val, gain); break;
+            case FilterType::NOTCH:     filter.setNotchParams(normalizedFrequency, q_val);         break;
+            case FilterType::ALLPASS:   filter.setAllpassParams(normalizedFrequency, q_val);       break;
+            default: break;
+        }
+        // clang-format on
+
+        std::vector<float> normalized(n);
+        for (size_t k = 0; k < n; ++k)
+            normalized[k] = static_cast<float>(frequencyHz[k] / nyquist);
+
+        filter.getFrequencyResponse(n, normalized.data(), magResponse.data(), phaseResponse.data());
+
+        // Frequencies outside [0, Nyquist] have no response.
+        for (size_t k = 0; k < n; ++k)
+        {
+            if (!(frequencyHz[k] >= 0 && frequencyHz[k] <= nyquist))
+            {
+                magResponse[k] = nan;
+                phaseResponse[k] = nan;
+            }
         }
     }
 
