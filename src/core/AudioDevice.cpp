@@ -140,6 +140,22 @@ void AudioDestinationNode::render(AudioSourceProvider* provider,
     // being rendered before the graph is pulled, not after.
     _last_info = info;
     pull_graph(_context, input(0).get(), src, dst, frames, info, provider);
+
+    // The quantum has been rendered: the context's time is now the start of the
+    // next one, which is what a caller between two renders must see. (start(when)
+    // with a time that has already gone by means "now", and now is the next
+    // quantum to be rendered, not the one that just was.) The time stamp of the
+    // next quantum is estimated; the device replaces it when it renders.
+    {
+        const int index = static_cast<int>((_last_info.current_sample_frame / AudioNode::ProcessingSizeInFrames) & 1);
+        _last_info.current_sample_frame += frames;
+        if (_last_info.sampling_rate > 0)
+        {
+            _last_info.current_time = _last_info.current_sample_frame / static_cast<double>(_last_info.sampling_rate);
+            if (_last_info.epoch[index].time_since_epoch().count())  // an offline render has no wall-clock times
+                _last_info.epoch[1 - index] = _last_info.epoch[index] + std::chrono::nanoseconds(static_cast<int64_t>(1.e9 * frames / static_cast<double>(_last_info.sampling_rate)));
+        }
+    }
     profile.finalize();
     selfProfile.finalize();
 }
@@ -172,18 +188,7 @@ void AudioDestinationNode::offlineRender(AudioBus * dst, int framesToProcess)
         AudioSourceProvider* asp = nullptr;
         render(asp, 0, dst, offlineRenderSizeQuantum, _last_info);
 
-        // Update sampling info
-        // Advance by exactly one quantum. The previous (frame & ~1) + quantum + index dance drifted
-        // current_sample_frame by +1 every other quantum, so a scheduled stop boundary lost one frame of
-        // renderLength (exact-sample tests dropped the last frame, 1023). epoch[] still ping-pongs by
-        // quantum index (a double-buffered clock, used offline only by getOutputTimestamp-style queries;
-        // current_time is taken from the frame count).
-        const int index = static_cast<int>(_last_info.current_sample_frame / offlineRenderSizeQuantum) & 1;
-        _last_info.current_sample_frame += offlineRenderSizeQuantum;
-        _last_info.current_time = _last_info.current_sample_frame / static_cast<double>(_last_info.sampling_rate);
-        _last_info.epoch[index] += std::chrono::nanoseconds {
-                static_cast<uint64_t>(1.e9 * (double) framesToProcess / (double) offlineRenderSizeQuantum)};
-
+        // render() has advanced the clock by one quantum
         framesToProcess -= offlineRenderSizeQuantum;
     }
 

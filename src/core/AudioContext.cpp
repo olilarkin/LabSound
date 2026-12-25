@@ -1023,6 +1023,9 @@ double AudioContext::predictedCurrentTime() const
     if (!info.epoch[index].time_since_epoch().count())
         return val;
 
+    // The time stamp is that of the quantum starting at `val`: measured if it is
+    // being rendered, estimated if it is still to come (in which case the
+    // difference may be slightly negative).
     std::chrono::duration<double> elapsed = std::chrono::high_resolution_clock::now() - info.epoch[index];
     return val + elapsed.count();
 }
