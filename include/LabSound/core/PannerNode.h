@@ -4,6 +4,8 @@
 #ifndef PannerNode_h
 #define PannerNode_h
 
+#include <mutex>
+#include <atomic>
 #include "LabSound/core/AudioListener.h"
 #include "LabSound/core/AudioNode.h"
 #include "LabSound/core/AudioParam.h"
@@ -146,7 +148,15 @@ protected:
     // @tofix - broken?
     void notifyAudioSourcesConnectedToNode(ContextRenderLock & r, AudioNode *);
 
-    std::unique_ptr<Panner> m_panner;
+    // Both panners live as long as the node does, so that changing the panning
+    // model from another thread never takes one away from the render thread.
+    // m_panner is the one in use, and belongs to the render thread.
+    std::unique_ptr<Panner> m_equalPowerPanner;
+    std::unique_ptr<Panner> m_hrtfPanner;           // created on first use, under m_pannerMutex
+    std::atomic<Panner *> m_hrtfPannerReady{nullptr};
+    std::mutex m_pannerMutex;
+    Panner * m_panner = nullptr;
+    bool ensureHrtfPanner(bool wait);
     std::unique_ptr<DistanceEffect> m_distanceEffect;
     std::unique_ptr<ConeEffect> m_coneEffect;
 

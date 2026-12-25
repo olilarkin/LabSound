@@ -180,19 +180,30 @@ void PannerNode::initialize()
 {
     if (isInitialized()) return;
 
-    switch (static_cast<PanningModel>(m_panningModel->valueUint32()))
-    {
-        case PanningModel::EQUALPOWER:
-            m_panner = std::unique_ptr<Panner>(new EqualPowerPanner(m_sampleRate));
-            break;
-        case PanningModel::HRTF:
-            //m_panner = std::unique_ptr<Panner>(new HRTFPanner(m_sampleRate));
-            break;
-        default:
-            throw std::runtime_error("invalid panning model");
-    }
+    m_equalPowerPanner.reset(new EqualPowerPanner(m_sampleRate));
+    if (static_cast<PanningModel>(m_panningModel->valueUint32()) == PanningModel::HRTF)
+        ensureHrtfPanner(true);
 
     AudioNode::initialize();
+}
+
+// Make sure the HRTF panner exists. The render thread does not wait for the lock:
+// it tries again in the next quantum.
+bool PannerNode::ensureHrtfPanner(bool wait)
+{
+    if (m_hrtfPannerReady.load())
+        return true;
+
+    std::unique_lock<std::mutex> lock(m_pannerMutex, std::defer_lock);
+    if (wait)
+        lock.lock();
+    else if (!lock.try_lock())
+        return false;
+
+    if (!m_hrtfPanner)
+        m_hrtfPanner.reset(new HRTFPanner(m_sampleRate));
+    m_hrtfPannerReady = m_hrtfPanner.get();
+    return true;
 }
 
 void PannerNode::uninitialize()
@@ -200,7 +211,13 @@ void PannerNode::uninitialize()
     if (!isInitialized())
         return;
 
-    m_panner.reset();
+    {
+        std::lock_guard<std::mutex> lock(m_pannerMutex);
+        m_panner = nullptr;
+        m_hrtfPannerReady = nullptr;
+        m_hrtfPanner.reset();
+        m_equalPowerPanner.reset();
+    }
 
     AudioNode::uninitialize();
 }
@@ -263,12 +280,23 @@ void PannerNode::process(ContextRenderLock & r, int bufferSize)
             }
         }
 
-        if (!m_panner) {
-            //uint32_t fftSize = HRTFPanner::fftSizeForSampleLength(db->database()->sampleSize());
-            m_panner = std::unique_ptr<Panner>(new HRTFPanner(m_sampleRate)); //, fftSize));
+        // (normally made by setPanningModel; here only if the model was changed
+        // through its setting)
+        ensureHrtfPanner(false);
+    }
+
+    // The panner for the current model. Coming to it from the other one, it
+    // starts afresh.
+    {
+        Panner * panner = curr == PanningModel::HRTF ? m_hrtfPannerReady.load() : m_equalPowerPanner.get();
+        if (panner != m_panner)
+        {
+            if (panner)
+                panner->reset();
+            m_panner = panner;
         }
     }
-    
+
     if (!m_panner)
     {
         destination->zero();
@@ -346,7 +374,7 @@ void PannerNode::process(ContextRenderLock & r, int bufferSize)
 void PannerNode::reset(ContextRenderLock &)
 {
     m_lastGain = -1.0;  // force to snap to initial gain
-    if (m_panner.get())
+    if (m_panner)
         m_panner->reset();
 }
 
@@ -362,26 +390,13 @@ void PannerNode::setPanningModel(PanningModel model)
 
     ASSERT(m_sampleRate);
 
-    PanningModel curr = static_cast<PanningModel>(m_panningModel->valueUint32());
-    if (!m_panner.get() || model != curr)
-    {
-        m_panningModel->setUint32(static_cast<uint32_t>(model));
-
-        switch (model)
-        {
-            case PanningModel::EQUALPOWER:
-                m_panner = std::unique_ptr<Panner>(new EqualPowerPanner(m_sampleRate));
-                break;
-            case PanningModel::HRTF:
-                //m_panner = std::unique_ptr<Panner>(new HRTFPanner(m_sampleRate));
-                m_panner.reset(nullptr);    // release the old one
-                // @TODO setting the panner is not thread safe.
-                // all of this should be part of the processing graph pre-render step.
-                break;
-            default:
-                throw std::invalid_argument("invalid panning model");
-        }
-    }
+    // Only say which model to use: process() switches to its panner at the start
+    // of a quantum. (This used to replace the panner object here, while the render
+    // thread might be using it.) The HRTF panner is made here, off the render
+    // thread, the first time it is asked for.
+    if (model == PanningModel::HRTF)
+        ensureHrtfPanner(true);
+    m_panningModel->setUint32(static_cast<uint32_t>(model));
 }
 
 void PannerNode::setDistanceModel(DistanceModel model)
