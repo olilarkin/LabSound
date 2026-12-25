@@ -53,12 +53,13 @@ void AudioBasicProcessorNode::process(ContextRenderLock & r, int bufferSize)
     {
         AudioBus * sourceBus = input(0)->bus(r);
 
+        // An unconnected input is silence, and the processor still has to run on
+        // it: a filter or a delay line keeps ringing after its source is removed.
+        // (Returning early here left the previous quantum in the output bus, which
+        // was then repeated for as long as the input stayed disconnected.)
         // FIXME: if we take "tail time" into account, then we can avoid calling processor()->process() once the tail dies down.
         if (!input(0)->isConnected())
-        {
             sourceBus->zero();
-            return;
-        }
 
         int srcChannelCount = sourceBus->numberOfChannels();
         int dstChannelCount = destinationBus->numberOfChannels();
