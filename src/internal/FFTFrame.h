@@ -44,6 +44,13 @@ public:
     ~FFTFrame();
 
     void computeForwardFFT(const float * data);
+
+
+    // What computeForwardFFT() multiplies the mathematical DFT by. vDSP's packed
+
+    // real transform returns twice the DFT; KissFFT returns it unscaled.
+
+    static float forwardFFTScale();
     void computeInverseFFT(float * data);
     void multiply(const FFTFrame & frame);  // multiplies ourself with frame : effectively operator*=()
 

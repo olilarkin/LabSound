@@ -142,8 +142,8 @@ void RealtimeAnalyser::doFFTAnalysis()
     // Erase the packed nyquist component.
     imagP[0] = 0;
 
-    // Normalize so than an input sine wave at 0dBfs registers as 0dBfs (undo FFT scaling factor).
-    const double magnitudeScale = 1.0 / DefaultFFTSize;
+    // The spectrum is X[k] = 1/N * sum(x[n] * exp(-2 pi i k n / N)) with N = fftSize.
+    const double magnitudeScale = 1.0 / (static_cast<double>(fftSize) * FFTFrame::forwardFFTScale());
 
     // A value of 0 does no averaging with the previous result.  Larger values produce slower, but smoother changes.
     double k = m_smoothingTimeConstant;

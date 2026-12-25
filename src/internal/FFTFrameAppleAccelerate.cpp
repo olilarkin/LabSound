@@ -121,6 +121,11 @@ void FFTFrame::computeForwardFFT(const float * data)
     vDSP_fft_zrip(m_FFTSetup, &m_frame, 1, m_log2FFTSize, FFT_FORWARD);
 }
 
+float FFTFrame::forwardFFTScale()
+{
+    return 2.f;
+}
+
 void FFTFrame::computeInverseFFT(float * data)
 {
     vDSP_fft_zrip(m_FFTSetup, &m_frame, 1, m_log2FFTSize, FFT_INVERSE);

@@ -102,6 +102,11 @@ void FFTFrame::computeForwardFFT(const float * data)
     VectorMath::vdeintlve(outputData, m_realData.data(), m_imagData.data(), m_FFTSize);
 }
 
+float FFTFrame::forwardFFTScale()
+{
+    return 1.f;
+}
+
 void FFTFrame::computeInverseFFT(float * data)
 {
     const uint32_t inputSize = m_FFTSize / 2 + 1;
