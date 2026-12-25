@@ -5,6 +5,7 @@
 #ifndef AudioSummingJunction_h
 #define AudioSummingJunction_h
 
+#include <mutex>
 #include <memory>
 #include <vector>
 
@@ -88,6 +89,11 @@ protected:
     // m_outputs contains the AudioNodeOutputs representing current connections.
     // The rendering code should never use this directly, but instead uses m_renderingOutputs.
     std::vector<std::weak_ptr<AudioNodeOutput>> m_connectedOutputs;
+
+    // Guards m_connectedOutputs, which the render thread copies while other threads
+    // connect and disconnect. One per junction: a single mutex for the whole process
+    // made every context's render thread wait on every other's graph edits.
+    mutable std::mutex m_junctionMutex;
 
     // m_renderingOutputs is a copy of m_connectedOutputs which will never be modified during the graph rendering on the audio thread.
     // This is the list which is used by the rendering code.

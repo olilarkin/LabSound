@@ -20,11 +20,6 @@ namespace lab
 
 lab::ConcurrentQueue<std::shared_ptr<AudioSummingJunction>> s_dirtySummingJunctions;
 
-namespace
-{
-    std::mutex junctionMutex;
-}
-
 void AudioSummingJunction::handleDirtyAudioSummingJunctions(ContextRenderLock & r)
 {
     ASSERT(r.context());
@@ -42,7 +37,7 @@ AudioSummingJunction::~AudioSummingJunction() {}
 
 bool AudioSummingJunction::isConnected(std::shared_ptr<AudioNodeOutput> o) const
 {
-    std::lock_guard<std::mutex> lock(junctionMutex);
+    std::lock_guard<std::mutex> lock(m_junctionMutex);
 
     for (auto i : m_connectedOutputs)
         if (i.lock() == o)
@@ -67,7 +62,7 @@ void AudioSummingJunction::junctionConnectOutput(std::shared_ptr<AudioNodeOutput
     if (!o)
         return;
 
-    std::lock_guard<std::mutex> lock(junctionMutex);
+    std::lock_guard<std::mutex> lock(m_junctionMutex);
 
     for (std::vector<std::weak_ptr<AudioNodeOutput>>::iterator i = m_connectedOutputs.begin(); i != m_connectedOutputs.end();)
         if (i->expired())
@@ -88,7 +83,7 @@ void AudioSummingJunction::junctionDisconnectOutput(std::shared_ptr<AudioNodeOut
     if (!o)
         return;
 
-    std::lock_guard<std::mutex> lock(junctionMutex);
+    std::lock_guard<std::mutex> lock(m_junctionMutex);
 
     for (std::vector<std::weak_ptr<AudioNodeOutput>>::iterator i = m_connectedOutputs.begin(); i != m_connectedOutputs.end(); ++i)
         if (!i->expired() && i->lock() == o)
@@ -101,7 +96,7 @@ void AudioSummingJunction::junctionDisconnectOutput(std::shared_ptr<AudioNodeOut
 
 void AudioSummingJunction::junctionDisconnectAllOutputs()
 {
-    std::lock_guard<std::mutex> lock(junctionMutex);
+    std::lock_guard<std::mutex> lock(m_junctionMutex);
     m_connectedOutputs.clear();
     m_renderingStateNeedUpdating = true;
 }
@@ -118,7 +113,7 @@ void AudioSummingJunction::updateRenderingState(ContextRenderLock & r)
 {
     if (r.context() && m_renderingStateNeedUpdating)
     {
-        std::lock_guard<std::mutex> lock(junctionMutex);
+        std::lock_guard<std::mutex> lock(m_junctionMutex);
 
         // Copy from m_outputs to m_renderingOutputs.
         m_renderingOutputs.clear();
