@@ -60,31 +60,22 @@ float AudioParam::smoothedValue()
 
 bool AudioParam::smooth(ContextRenderLock & r)
 {
-    // If values have been explicitly scheduled on the timeline, then use the exact value.
-    // Smoothing effectively is performed by the timeline.
+    // The Web Audio specification has no parameter smoothing ("de-zippering"):
+    // a value that is set takes effect at once. The smoothed value is therefore
+    // simply the current value; setValueAtTime()/setTargetAtTime() are the way to
+    // ask for a gradual change.
     bool useTimelineValue = false;
     if (r.context())
         m_value = m_timeline.valueForContextTime(r, static_cast<float>(m_value), useTimelineValue);
 
-    if (m_smoothedValue == m_value)
-    {
-        // Smoothed value has already approached and snapped to value.
-        return true;
-    }
+    double v = m_value;
+    if (std::isnan(v))
+        v = _desc->defaultValue;
+    v = std::max(_desc->minValue, std::min(_desc->maxValue, v));
 
-    if (useTimelineValue)
-        m_smoothedValue = m_value;
-    else
-    {
-        // Dezipper - exponential approach.
-        m_smoothedValue += (m_value - m_smoothedValue) * m_smoothingConstant;
-
-        // If we get close enough then snap to actual value.
-        if (fabs(m_smoothedValue - m_value) < SnapThreshold)  // @fixme: the threshold needs to be adjustable depending on range - but this is OK general purpose value.
-            m_smoothedValue = m_value;
-    }
-
-    return false;
+    const bool unchanged = m_smoothedValue == v;
+    m_smoothedValue = v;
+    return unchanged;
 }
 
 float AudioParam::finalValue(ContextRenderLock & r)
