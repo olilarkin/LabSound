@@ -225,6 +225,10 @@ bool AudioNodeScheduler::update(ContextRenderLock & r, int epoch_length, const c
         case SchedulingState::RESETTING:
             break;
         case SchedulingState::FINISHING:
+            // finish() was called during the previous quantum, whose output the
+            // node had already produced; from this quantum on it is finished.
+            LOG_PLAYBACK_STATE_TRANSITION(node_name, _playbackState, SchedulingState::FINISHED);
+            _playbackState = SchedulingState::FINISHED;
             break;
         case SchedulingState::FINISHED:
             break;
