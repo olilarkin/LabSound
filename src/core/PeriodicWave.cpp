@@ -2,6 +2,7 @@
 // Copyright (C) 2012, Google Inc. All rights reserved.
 // Copyright (C) 2015+, The LabSound Authors. All rights reserved.
 
+#include <stdexcept>
 #include "LabSound/core/PeriodicWave.h"
 #include "LabSound/core/AudioArray.h"
 #include "LabSound/core/OscillatorNode.h"
@@ -44,10 +45,16 @@ PeriodicWave::PeriodicWave(const float sampleRate, OscillatorType basicWaveform)
     generateBasicWaveform(basicWaveform);
 }
 
-PeriodicWave::PeriodicWave(const float sampleRate, OscillatorType basicWaveform, std::vector<float> & real, std::vector<float> & imag)
+PeriodicWave::PeriodicWave(const float sampleRate, OscillatorType basicWaveform, std::vector<float> & real, std::vector<float> & imag,
+                           bool disableNormalization)
     : m_centsPerRange(CentsPerRange)
     , m_sampleRate(sampleRate)
+    , m_disableNormalization(disableNormalization)
 {
+    // IndexSizeError in the specification
+    if (real.size() != imag.size() || real.size() < 2)
+        throw std::invalid_argument("PeriodicWave: real and imag must have the same length, of at least 2");
+
     float nyquist = 0.5f * m_sampleRate;
     m_lowestFundamentalFrequency = nyquist / maxNumberOfPartials();
     m_rateScale = periodicWaveSize() / m_sampleRate;
@@ -190,7 +197,7 @@ void PeriodicWave::createBandLimitedTables(const float * realData, const float *
             float maxValue;
             vmaxmgv(data, 1, &maxValue, fftSize);
 
-            if (maxValue)
+            if (maxValue && !m_disableNormalization)
                 normalizationScale = 1.0f / maxValue;
         }
 

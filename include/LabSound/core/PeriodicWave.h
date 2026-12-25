@@ -18,7 +18,12 @@ class PeriodicWave
 {
 public:
     PeriodicWave(const float sampleRate, OscillatorType basicWaveform);
-    PeriodicWave(const float sampleRate, OscillatorType basicWaveform, std::vector<float> & real, std::vector<float> & imag);
+    // real and imag are the cosine and sine Fourier coefficients; element 0 (DC) is
+    // ignored. They must have the same length, of at least 2, or
+    // std::invalid_argument is thrown. Unless disableNormalization is set, the
+    // waveform is scaled to a peak of 1.
+    PeriodicWave(const float sampleRate, OscillatorType basicWaveform, std::vector<float> & real, std::vector<float> & imag,
+                 bool disableNormalization = false);
 
     ~PeriodicWave();
 
@@ -59,6 +64,7 @@ private:
     void createBandLimitedTables(const float * real, const float * imag, int numberOfComponents);
 
     std::vector<std::unique_ptr<AudioFloatArray>> m_bandLimitedTables;
+    bool m_disableNormalization = false;
 };
 
 }  // namespace lab
