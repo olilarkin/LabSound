@@ -171,7 +171,17 @@ float AudioParamTimeline::valueForContextTime(
         return defaultValue;
 
     std::unique_lock<std::mutex> lock(m_eventsMutex, std::try_to_lock);
-    if (!lock.owns_lock() || !m_events.size() || context->currentTime() < m_events[0].time())
+    if (!lock.owns_lock() || !m_events.size())
+    {
+        hasValue = false;
+        return defaultValue;
+    }
+
+    // Before the first event the timeline has nothing to say, unless that event is
+    // a ramp, which is already under way.
+    const bool leadingRamp = m_events[0].type() == ParamEvent::LinearRampToValue
+                             || m_events[0].type() == ParamEvent::ExponentialRampToValue;
+    if (!leadingRamp && context->currentTime() < m_events[0].time())
     {
         hasValue = false;
         return defaultValue;
@@ -256,11 +266,16 @@ float AudioParamTimeline::valueAtTime(int governingIndex, double t, float previo
 
         if (!event)
         {
-            // Nothing precedes the ramp: hold the current value until the ramp's end time.
-            return previousValue;
+            // Nothing precedes the ramp. It then behaves as if setValueAtTime(value,
+            // currentTime) had been called with the current value when the ramp was
+            // scheduled: ramp from the value the parameter has when the renderer
+            // first meets the event.
+            if (!next->hasStart())
+                next->setStart(t, previousValue);
+            t0 = next->startTime();
+            v0 = next->startValue();
         }
-
-        switch (event->type())
+        else switch (event->type())
         {
             case ParamEvent::SetValueCurve:
             {
