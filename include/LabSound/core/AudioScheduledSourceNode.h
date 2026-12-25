@@ -33,7 +33,7 @@ public:
     }
 
     // Start time, measured as seconds from the current epochal time
-    void start(float when)
+    void start(double when)
     {
         if (when < 0)
             throw std::out_of_range("start time must not be negative");
@@ -43,7 +43,7 @@ public:
     uint64_t startWhen() const { return _self->_scheduler._startWhen; }
 
     // Stop time, measured as seconds from the current epochal time
-    void stop(float when)
+    void stop(double when)
     {
         if (when < 0)
             throw std::out_of_range("stop time must not be negative");
