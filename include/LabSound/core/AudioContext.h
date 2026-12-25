@@ -415,6 +415,12 @@ private:
 
     std::shared_ptr<AudioDestinationNode> _destinationNode;
 
+    // The clock as it stood when the context was closed. close() releases the
+    // destination node, but currentTime and sampleRate must stay readable.
+    double _closedTime = 0.0;
+    uint64_t _closedSampleFrame = 0;
+    float _closedSampleRate = 0.f;
+
     std::shared_ptr<AudioListener> m_listener;
     std::shared_ptr<AudioNode> _diagnose;
     std::set<std::shared_ptr<AudioNode>> m_automaticPullNodes;  // queue for added pull nodes

@@ -755,14 +755,14 @@ double AudioContext::currentTime() const
     auto dn = _destinationNode;
     if (dn)
         return dn->getSamplingInfo().current_time;
-    return 0.f;
+    return _closedTime;
 }
 
 uint64_t AudioContext::currentSampleFrame() const
 {
     auto dn = _destinationNode;
     if (!dn)
-        return 0;
+        return _closedSampleFrame;
     return dn->getSamplingInfo().current_sample_frame;
 }
 
@@ -791,7 +791,7 @@ float AudioContext::sampleRate() const
     // during construction of DeviceNodes, the device_callback will not yet be
     // ready, so bail out.
     if (!_destinationNode)
-        return 0.f;
+        return _closedSampleRate;
 
     return _destinationNode->getSamplingInfo().sampling_rate;
 }
@@ -828,6 +828,16 @@ void AudioContext::resume()
 void AudioContext::close()
 {
     suspend();
+
+    // Closing freezes the clock; it does not reset it.
+    if (_destinationNode)
+    {
+        auto info = _destinationNode->getSamplingInfo();
+        _closedTime = info.current_time;
+        _closedSampleFrame = info.current_sample_frame;
+        _closedSampleRate = info.sampling_rate;
+    }
+
     _destinationNode.reset();
 }
 
