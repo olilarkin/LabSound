@@ -91,6 +91,12 @@ protected:
         std::vector<std::shared_ptr<AudioSetting>> _settings;
 
         int m_channelCount{ 0 };
+        // render thread only: the node is between pulling its inputs and finishing
+        // its processing, and the frame of the quantum in which it was last found
+        // in a cycle that has no delay in it
+        bool m_isProcessing = false;
+        uint64_t m_mutedAtFrame = ~uint64_t(0);
+
         int m_maxChannelCount{ 32 };  // the destination node: what its device has
 
         ChannelCountMode m_channelCountMode{ ChannelCountMode::Max };
@@ -182,6 +188,11 @@ public :
     // Called once at the end of the render quantum for a node that asked for it
     // with AudioContext::deferPostRender() during the quantum.
     virtual void postRender(ContextRenderLock &, int bufferSize) {}
+
+    // Cycles. A node that can break a cycle (a DelayNode) returns true from
+    // breaksCycles(); enteredCycle() tells it that it was found inside one.
+    virtual bool breaksCycles() const { return false; }
+    virtual void enteredCycle(ContextRenderLock &) {}
 
     //--------------------------------------------------
     // inputs and outputs

@@ -578,6 +578,10 @@ void AudioNode::processIfNecessary(ContextRenderLock & r, int bufferSize)
     if (!_self->_scheduler.update(r, bufferSize, name())) {
         if (diagnosing_silence)
             ac->diagnosed_silence("Already processed");
+
+        // Asked again while still processing: the graph has a cycle through this node.
+        if (_self->m_isProcessing)
+            ac->cycleDetected(r, this);
         return;
     }
 
@@ -600,6 +604,25 @@ void AudioNode::processIfNecessary(ContextRenderLock & r, int bufferSize)
     int start_zero_count = _self->_scheduler._renderOffset;
     int final_zero_start = _self->_scheduler._renderOffset + _self->_scheduler._renderLength;
     int final_zero_count = bufferSize - final_zero_start;
+
+    // From here until processing is finished, being asked to process again means
+    // that the node is part of a cycle. (Parameters pull their inputs during
+    // process(), so the whole span counts.)
+    struct ProcessingScope
+    {
+        AudioContext * context;
+        AudioNode::Internal * self;
+        ProcessingScope(AudioContext * c, AudioNode * n, AudioNode::Internal * s) : context(c), self(s)
+        {
+            self->m_isProcessing = true;
+            context->pushProcessingNode(n);
+        }
+        ~ProcessingScope()
+        {
+            context->popProcessingNode();
+            self->m_isProcessing = false;
+        }
+    } processingScope(ac, this, _self.get());
 
     // if the input counts need to match the output counts,
     // do it here before pulling inputs
@@ -696,6 +719,11 @@ void AudioNode::processIfNecessary(ContextRenderLock & r, int bufferSize)
     }
 
     unsilenceOutputs(r);
+
+    // a node in a cycle that has no DelayNode in it outputs silence
+    if (_self->m_mutedAtFrame == ac->currentSampleFrame())
+        silenceOutputs(r);
+
     selfScope.finalize(); // ensure profile is not prematurely destructed
 }
 

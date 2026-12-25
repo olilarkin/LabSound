@@ -549,6 +549,7 @@ void AudioContext::collectUnreachableNodes(ContextRenderLock & r)
     }
 
     {
+        ++m_graphVersion;
         ContextGraphLock gLock(this, "AudioContext::collectUnreachableNodes()");
         for (auto & node : doomed)
         {
@@ -604,6 +605,7 @@ void AudioContext::connect(std::shared_ptr<AudioNode> destination, std::shared_p
     if (source->_self->_context != this || destination->_self->_context != this)
         throw std::invalid_argument("Cannot connect nodes that belong to another AudioContext");
     m_internal->retain(destination, nullptr, source, destIdx, srcIdx);
+    ++m_graphVersion;
     if (m_isOfflineContext)
     {
         // Offline contexts have no realtime render thread while control code runs; the async pending
@@ -628,6 +630,8 @@ void AudioContext::disconnect(std::shared_ptr<AudioNode> destination, std::share
         throw std::out_of_range("Output index out of range");
     if (source && destination && (destIdx < 0 || destIdx >= destination->numberOfInputs()))
         throw std::out_of_range("Input index out of range");
+
+    ++m_graphVersion;
 
     // The pending operation, or this function's arguments, keep the nodes alive
     // until the connection has really been removed.
@@ -666,6 +670,7 @@ void AudioContext::disconnect(std::shared_ptr<AudioNode> node, int index)
 {
     if (!node)
         return;
+    ++m_graphVersion;
     m_internal->release([&](const Internals::LiveConnection & c) { return c.destination == node || c.source == node; });
     if (m_isOfflineContext)
     {
@@ -725,6 +730,7 @@ void AudioContext::connectParam(std::shared_ptr<AudioParam> param, std::shared_p
     if (driver->_self->_context != this)
         throw std::invalid_argument("Cannot connect a node that belongs to another AudioContext");
     m_internal->retain(nullptr, param, driver, 0, index);
+    ++m_graphVersion;
     if (m_isOfflineContext)
     {
         // See connect().
@@ -767,6 +773,7 @@ void AudioContext::disconnectParam(std::shared_ptr<AudioParam> param, std::share
     if (index < 0 || index >= driver->numberOfOutputs())
         throw std::out_of_range("Output index out of range on the driver");
 
+    ++m_graphVersion;
     m_internal->release([&](const Internals::LiveConnection & c) { return c.param == param && c.source == driver && c.srcIndex == index; });
 
     if (m_isOfflineContext)
@@ -909,6 +916,45 @@ void AudioContext::processPostRenderNodes(ContextRenderLock & r, int framesToPro
         m_postRenderNodes[i]->postRender(r, framesToProcess);
     }
     m_postRenderNodes.clear();
+}
+
+// `node` was asked to process while it is still processing: the nodes from it to
+// the top of the processing stack form a cycle.
+//
+// A cycle is only allowed if it contains a DelayNode. If it does, the delay is told
+// so: from the next quantum it produces its output before pulling its input (with
+// its delay clamped to at least one quantum, as the specification requires), which
+// is what breaks the cycle, and this is not reached again. If it does not, every
+// node in the cycle outputs silence.
+void AudioContext::cycleDetected(ContextRenderLock & r, AudioNode * node)
+{
+    size_t first = m_processingNodes.size();
+    for (size_t i = 0; i < m_processingNodes.size(); ++i)
+        if (m_processingNodes[i] == node)
+        {
+            first = i;
+            break;
+        }
+    if (first == m_processingNodes.size())
+        return;
+
+    bool hasDelay = false;
+    for (size_t i = first; i < m_processingNodes.size(); ++i)
+        if (m_processingNodes[i]->breaksCycles())
+        {
+            m_processingNodes[i]->enteredCycle(r);
+            hasDelay = true;
+        }
+
+    if (hasDelay)
+        return;
+
+    const uint64_t frame = currentSampleFrame();
+    for (size_t i = first; i < m_processingNodes.size(); ++i)
+        m_processingNodes[i]->_self->m_mutedAtFrame = frame;
+
+    // what the node hands out now is its previous quantum, which must be silent too
+    node->silenceOutputs(r);
 }
 
 void AudioContext::enqueueEvent(std::function<void()> & fn)

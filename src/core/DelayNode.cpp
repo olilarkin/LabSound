@@ -62,15 +62,46 @@ std::shared_ptr<AudioParam> DelayNode::delayTime()
 // longer than delayTime.
 //
 // A delay shorter than a quantum needs its input first, and is processed in the
-// ordinary way. (Inside a cycle the specification clamps such a delay to one
-// quantum; here the trip then takes delayTime plus one quantum.)
+// ordinary way, unless the node is in a cycle: the specification then clamps the
+// delay to one quantum, and the node works as above. It learns that it is in a
+// cycle from the context (enteredCycle), the first time the cycle is rendered,
+// and forgets it when the connections of the graph change.
 void DelayNode::pullInputs(ContextRenderLock & r, int bufferSize)
 {
+    if (m_inCycle && r.context() && r.context()->graphVersion() != m_cycleGraphVersion)
+        m_inCycle = false;
+
     m_deferredInput = isInitialized() && delayProcessor() && r.context()
-                      && delayProcessor()->delayIsAtLeast(r, bufferSize);
+                      && (m_inCycle || delayProcessor()->delayIsAtLeast(r, bufferSize));
 
     if (!m_deferredInput)
+    {
         AudioNode::pullInputs(r, bufferSize);
+
+        // Pulling the inputs came back round to this node: it is in a cycle after
+        // all. What was pulled is the loop's previous quantum; treat this quantum
+        // as the others will be, and pull the input again once the loop has
+        // rendered.
+        if (m_inCycle && isInitialized() && delayProcessor() && r.context())
+            m_deferredInput = true;
+    }
+}
+
+void DelayNode::enteredCycle(ContextRenderLock & r)
+{
+    m_inCycle = true;
+    m_cycleGraphVersion = r.context() ? r.context()->graphVersion() : 0;
+
+    // If it is this node that the loop came back to, the loop is about to read its
+    // output, which still holds the previous quantum. Produce this quantum's now;
+    // it does not depend on the input. (process() does it again, to the same
+    // result.)
+    if (_self->m_isProcessing && isInitialized() && delayProcessor() && r.context())
+    {
+        AudioBus * destinationBus = output(0)->bus(r);
+        delayProcessor()->readOnly(r, destinationBus, AudioNode::ProcessingSizeInFrames);
+        destinationBus->clearSilentFlag();
+    }
 }
 
 void DelayNode::process(ContextRenderLock & r, int bufferSize)

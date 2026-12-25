@@ -5,6 +5,7 @@
 #ifndef DelayNode_h
 #define DelayNode_h
 
+#include <cstdint>
 #include "LabSound/core/AudioBasicProcessorNode.h"
 #include "LabSound/core/Macros.h"
 
@@ -51,6 +52,8 @@ public:
 
     virtual void process(ContextRenderLock &, int bufferSize) override;
     virtual void postRender(ContextRenderLock &, int bufferSize) override;
+    virtual bool breaksCycles() const override { return true; }
+    virtual void enteredCycle(ContextRenderLock &) override;
 
 protected:
     virtual void pullInputs(ContextRenderLock &, int bufferSize) override;
@@ -58,6 +61,8 @@ protected:
 private:
     // true while this quantum's input is still to be pulled and written, in postRender()
     bool m_deferredInput = false;
+    bool m_inCycle = false;             // found inside a cycle: the delay is at least one quantum
+    uint64_t m_cycleGraphVersion = 0;   // the graph as it was when that was found
 };
 
 }  // namespace lab

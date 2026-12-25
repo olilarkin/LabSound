@@ -347,6 +347,16 @@ public:
     // A node may ask, while it processes, to have its postRender() called when the
     // rest of the graph has rendered the current quantum. Audio thread only.
     void deferPostRender(AudioNode * node);
+
+    // Cycle detection, for AudioNode::processIfNecessary (render thread only).
+    // The nodes being processed form a stack; a node that is asked to process
+    // while it is on the stack closes a cycle made of the nodes above it.
+    void pushProcessingNode(AudioNode * node) { m_processingNodes.push_back(node); }
+    void popProcessingNode() { if (!m_processingNodes.empty()) m_processingNodes.pop_back(); }
+    void cycleDetected(ContextRenderLock &, AudioNode * node);
+
+    // changes whenever the connections of the graph change
+    uint64_t graphVersion() const { return m_graphVersion.load(); }
     void processPostRenderNodes(ContextRenderLock &, int framesToProcess);
 
     // graph management
@@ -430,6 +440,8 @@ private:
     std::set<std::shared_ptr<AudioNode>> m_automaticPullNodes;  // queue for added pull nodes
     std::vector<std::shared_ptr<AudioNode>> m_renderingAutomaticPullNodes;  // vector of known pull nodes
     std::vector<AudioNode *> m_postRenderNodes;  // only valid within one render quantum
+    std::vector<AudioNode *> m_processingNodes;  // only valid within one render quantum
+    std::atomic<uint64_t> m_graphVersion{0};
 };
 
 
