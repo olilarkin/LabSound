@@ -464,15 +464,18 @@ int AudioDevice_Miniaudio::render(int numberOfFrames_, void * outputBuffer, void
             }
 
             // Update sampling info for use by the render graph
-            const int32_t index = 1 - (samplingInfo.current_sample_frame & 1);
-            const uint64_t t = samplingInfo.current_sample_frame & ~1;
+            // The quantum about to be rendered starts at current_sample_frame, which
+            // advances by exactly one quantum per render. (The low bit of the frame
+            // counter used to double as the index into epoch[], so the clock ran
+            // 129, 256, 385, ...) epoch[] is indexed by the parity of the quantum.
+            const int32_t index = static_cast<int32_t>((samplingInfo.current_sample_frame / kRenderQuantum) & 1);
             samplingInfo.sampling_rate = authoritativeDeviceSampleRateAtRuntime;
-            samplingInfo.current_sample_frame = t + kRenderQuantum + index;
             samplingInfo.current_time = samplingInfo.current_sample_frame / static_cast<double>(samplingInfo.sampling_rate);
             samplingInfo.epoch[index] = std::chrono::high_resolution_clock::now();
 
             // generate new data
             _destinationNode->render(sourceProvider(), _inputBus, _renderBus, kRenderQuantum, samplingInfo);
+            samplingInfo.current_sample_frame += kRenderQuantum;
             _remainder = kRenderQuantum;
         }
     }

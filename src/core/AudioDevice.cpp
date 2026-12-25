@@ -134,8 +134,10 @@ void AudioDestinationNode::render(AudioSourceProvider* provider,
 {
     ProfileScope selfProfile(_self->totalTime);
     ProfileScope profile(_self->graphTime);
-    pull_graph(_context, input(0).get(), src, dst, frames, info, provider);
+    // The context reads its clock from _last_info, so it has to describe the quantum
+    // being rendered before the graph is pulled, not after.
     _last_info = info;
+    pull_graph(_context, input(0).get(), src, dst, frames, info, provider);
     profile.finalize();
     selfProfile.finalize();
 }

@@ -967,7 +967,7 @@ double AudioContext::predictedCurrentTime() const
     uint64_t t = info.current_sample_frame;
     double val = t / info.sampling_rate;
     auto t2 = std::chrono::high_resolution_clock::now();
-    int index = t & 1;
+    int index = static_cast<int>((t / AudioNode::ProcessingSizeInFrames) & 1);  // the parity of the quantum, as the devices record it
 
     if (!info.epoch[index].time_since_epoch().count())
         return val;
