@@ -13,34 +13,51 @@
 #include "internal/AudioUtilities.h"
 
 #include <algorithm>
+#include <stdexcept>
 
 using namespace std;
 
 namespace lab
 {
 
+// The automation methods take times in seconds on the context's timeline; a
+// negative time is an error (RangeError in the Web Audio specification).
+static void requireNonNegativeTime(double time, const char * what)
+{
+    if (time < 0)
+        throw std::out_of_range(what);
+}
+
 void AudioParamTimeline::setValueAtTime(float value, double time)
 {
+    requireNonNegativeTime(time, "setValueAtTime: time must not be negative");
     insertEvent(ParamEvent(ParamEvent::SetValue, value, time, 0, 0, {}));
 }
 
 void AudioParamTimeline::linearRampToValueAtTime(float value, double time)
 {
+    requireNonNegativeTime(time, "linearRampToValueAtTime: time must not be negative");
     insertEvent(ParamEvent(ParamEvent::LinearRampToValue, value, time, 0, 0, {}));
 }
 
 void AudioParamTimeline::exponentialRampToValueAtTime(float value, double time)
 {
+    requireNonNegativeTime(time, "exponentialRampToValueAtTime: time must not be negative");
     insertEvent(ParamEvent(ParamEvent::ExponentialRampToValue, value, time, 0, 0, {}));
 }
 
 void AudioParamTimeline::setTargetAtTime(float target, double time, double timeConstant)
 {
+    requireNonNegativeTime(time, "setTargetAtTime: time must not be negative");
+    // A negative time constant makes the exponential approach diverge to infinity.
+    if (timeConstant < 0)
+        throw std::out_of_range("setTargetAtTime: timeConstant must not be negative");
     insertEvent(ParamEvent(ParamEvent::SetTarget, target, time, timeConstant, 0, {}));
 }
 
 void AudioParamTimeline::setValueCurveAtTime(std::vector<float> & curve, double time, double duration)
 {
+    requireNonNegativeTime(time, "setValueCurveAtTime: time must not be negative");
     insertEvent(ParamEvent(ParamEvent::SetValueCurve, 0, time, 0, duration, curve));
 }
 
@@ -114,6 +131,7 @@ void AudioParamTimeline::insertEvent(const ParamEvent & event)
 
 void AudioParamTimeline::cancelScheduledValues(double startTime)
 {
+    requireNonNegativeTime(startTime, "cancelScheduledValues: time must not be negative");
     std::lock_guard<std::mutex> lock(m_eventsMutex);
 
     // Remove all events starting at startTime.
