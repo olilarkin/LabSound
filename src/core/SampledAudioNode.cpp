@@ -391,11 +391,18 @@ namespace lab {
                 if (s.durationSeconds >= 0)
                     grainEnd = std::min(length, std::floor(start) + s.durationSeconds * busRate);
 
-                s.grain_start = static_cast<int32_t>(std::floor(start));
+                // With a duration the voice plays (and loops) the grain
+                // [offset, offset + duration). Without one the offset is only
+                // where playback begins: the voice runs to the end of the buffer
+                // and a loop goes back to the start of the buffer, as it does for
+                // an AudioBufferSourceNode.
+                s.grain_start = s.durationSeconds >= 0 ? static_cast<int32_t>(std::floor(start)) : 0;
                 s.grain_end = static_cast<int32_t>(std::ceil(grainEnd));
                 if (s.grain_end > s.sourceBus->length())
                     s.grain_end = s.sourceBus->length();
                 s.position = start;
+                if (s.position >= s.grain_end && s.durationSeconds < 0)
+                    s.finished = s.loopCount == 0;  // started at the very end: nothing left
                 s.bound = true;
             }
 
