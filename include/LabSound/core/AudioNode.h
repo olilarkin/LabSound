@@ -97,6 +97,11 @@ protected:
         bool m_isProcessing = false;
         uint64_t m_mutedAtFrame = ~uint64_t(0);
 
+        // see AudioNode::goesInactiveWithoutInput (render thread only)
+        double m_idleFrames = 0;              // consecutive frames with no input and a silent output
+        bool m_inactive = false;
+        std::vector<int> m_activeChannelCounts;  // of the outputs, from before the node went inactive
+
         int m_maxChannelCount{ 32 };  // the destination node: what its device has
 
         ChannelCountMode m_channelCountMode{ ChannelCountMode::Max };
@@ -147,6 +152,13 @@ public :
     // tailTime() is the length of time (not counting latency time) where 
     // non-zero output may occur after continuous silent input.
     virtual double tailTime(ContextRenderLock & r) const = 0;
+
+    // A node that is "not actively processing" outputs a single channel of silence.
+    // For a node that returns true here that is the case once none of its inputs is
+    // connected and its output has been silent for longer than its tail and latency:
+    // from then on it is not processed, and its outputs are mono, until something
+    // is connected to it again. Nodes that make sound without an input return false.
+    virtual bool goesInactiveWithoutInput() const { return false; }
 
     // latencyTime() is the length of time it takes for non-zero output to 
     // appear after non-zero input is provided. This only applies to processing

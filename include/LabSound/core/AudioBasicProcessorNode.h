@@ -35,6 +35,7 @@ public:
 
 protected:
     virtual double tailTime(ContextRenderLock & r) const override;
+    virtual bool goesInactiveWithoutInput() const override { return true; }
     virtual double latencyTime(ContextRenderLock & r) const override;
 
     AudioProcessor * processor();

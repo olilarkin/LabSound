@@ -46,6 +46,7 @@ protected:
     // after its input has gone silent.
     virtual bool propagatesSilence(ContextRenderLock & r) const override { return false; }
     virtual double tailTime(ContextRenderLock & r) const override;
+    virtual bool goesInactiveWithoutInput() const override { return true; }
     virtual double latencyTime(ContextRenderLock & r) const override { return 0; }
 
 private:

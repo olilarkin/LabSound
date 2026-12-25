@@ -42,6 +42,7 @@ public:
 protected:
     void processCurve(const float * source, float * destination, int framesToProcess);
     virtual double tailTime(ContextRenderLock& r) const override { return 0.; }
+    virtual bool goesInactiveWithoutInput() const override { return true; }
     virtual double latencyTime(ContextRenderLock& r) const override { return 0.; }
 
     std::mutex _curveMutex;

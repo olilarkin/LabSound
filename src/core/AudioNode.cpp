@@ -599,6 +599,34 @@ void AudioNode::processIfNecessary(ContextRenderLock & r, int bufferSize)
     }
 
 
+    // A node with nothing connected to its inputs, whose tail has died away, is
+    // not actively processing: it outputs one channel of silence.
+    const bool canGoInactive = goesInactiveWithoutInput() && !_self->m_inputs.empty();
+    bool hasInput = !canGoInactive;
+    if (canGoInactive)
+    {
+        for (auto & in : _self->m_inputs)
+            hasInput = hasInput || in->isConnected();
+
+        if (hasInput)
+        {
+            _self->m_idleFrames = 0;
+            if (_self->m_inactive)
+            {
+                // back to work: the outputs get their channel counts back
+                _self->m_inactive = false;
+                for (size_t i = 0; i < _self->m_outputs.size() && i < _self->m_activeChannelCounts.size(); ++i)
+                    if (_self->m_outputs[i]->numberOfChannels() != _self->m_activeChannelCounts[i])
+                        _self->m_outputs[i]->setNumberOfChannels(r, _self->m_activeChannelCounts[i]);
+            }
+        }
+        else if (_self->m_inactive)
+        {
+            silenceOutputs(r);
+            return;
+        }
+    }
+
     // there may need to be silence at the beginning or end of the current quantum.
 
     int start_zero_count = _self->_scheduler._renderOffset;
@@ -657,6 +685,45 @@ void AudioNode::processIfNecessary(ContextRenderLock & r, int bufferSize)
     // do the signal processing
 
     process(r, bufferSize);
+
+    if (canGoInactive && !hasInput)
+    {
+        // Count how long the node has put out nothing but zeroes with nothing
+        // connected. (Its tail time alone is not trusted: a resonant filter rings
+        // for longer than any fixed figure.)
+        bool silent = true;
+        for (auto & out : _self->m_outputs)
+        {
+            AudioBus * bus = out->bus(r);
+            for (int c = 0; silent && c < bus->numberOfChannels(); ++c)
+            {
+                const float * data = bus->channel(c)->data();
+                for (int i = 0; i < bufferSize; ++i)
+                    if (data[i] != 0.f)
+                    {
+                        silent = false;
+                        break;
+                    }
+            }
+        }
+
+        _self->m_idleFrames = silent ? _self->m_idleFrames + bufferSize : 0;
+
+        const double tailFrames = (tailTime(r) + latencyTime(r)) * ac->sampleRate();
+        if (silent && _self->m_idleFrames > tailFrames + bufferSize)
+        {
+            _self->m_inactive = true;
+            _self->m_activeChannelCounts.clear();
+            for (auto & out : _self->m_outputs)
+            {
+                _self->m_activeChannelCounts.push_back(out->numberOfChannels());
+                if (out->numberOfChannels() != 1)
+                    out->setNumberOfChannels(r, 1);
+            }
+            silenceOutputs(r);
+            return;
+        }
+    }
 
     // clean pops resulting from starting or stopping
 

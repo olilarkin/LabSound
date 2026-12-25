@@ -31,6 +31,7 @@ public:
 
 private:
     virtual double tailTime(ContextRenderLock & r) const override { return 0; }
+    virtual bool goesInactiveWithoutInput() const override { return true; }
     virtual double latencyTime(ContextRenderLock & r) const override { return 0; }
 
     int m_desiredNumberOfOutputChannels = 6;  // default

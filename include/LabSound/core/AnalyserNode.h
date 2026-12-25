@@ -23,7 +23,9 @@ class AnalyserNode : public AudioBasicInspectorNode
 {
     void shared_construction(int fftSize);
 
-    virtual double tailTime(ContextRenderLock & r) const override { return 0; }
+    // the analyser has to see a whole (largest) FFT frame of silence before it can rest
+    virtual double tailTime(ContextRenderLock & r) const override { return 1.0; }
+    virtual bool goesInactiveWithoutInput() const override { return true; }
     virtual double latencyTime(ContextRenderLock & r) const override { return 0; }
 
     struct Detail;

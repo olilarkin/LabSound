@@ -44,6 +44,7 @@ private:
     virtual void uninitialize() override;
 
     virtual double tailTime(ContextRenderLock & r) const override { return 0; }
+    virtual bool goesInactiveWithoutInput() const override { return true; }
     virtual double latencyTime(ContextRenderLock & r) const override { return 0; }
 
     virtual void conformChannelCounts() override {};

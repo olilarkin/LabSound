@@ -196,6 +196,7 @@ void ConvolverNode::setImpulse(std::shared_ptr<AudioBus> bus)
     if (!bus)
     {
         // No impulse response: the node outputs silence.
+        _tailSeconds = 0;
         _impulseResponseClip->setBus(nullptr);
         return;
     }
@@ -216,6 +217,11 @@ void ConvolverNode::setImpulse(std::shared_ptr<AudioBus> bus)
 
     /// @TODO setImpulse should return a promise of some sort, TBD, and when _activateNewImpulse
     /// has run, the promise should be fulfilled.
+
+    {
+        const double rate = bus->sampleRate() > 0 ? bus->sampleRate() : (_contextSampleRate > 0 ? _contextSampleRate : 44100.0);
+        _tailSeconds = bus->length() / rate;
+    }
 
     auto new_bus = AudioBus::createByCloning(bus.get());
     _impulseResponseClip->setBus(new_bus.get());    // setBus will invoke _activatNewImpulse()
