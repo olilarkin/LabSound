@@ -2,6 +2,7 @@
 // Copyright (C) 2010, Google Inc. All rights reserved.
 // Copyright (C) 2015+, The LabSound Authors. All rights reserved.
 
+#include <stdexcept>
 #include "LabSound/core/AnalyserNode.h"
 #include "LabSound/core/AudioBus.h"
 #include "LabSound/core/AudioNodeInput.h"
@@ -110,6 +111,10 @@ AnalyserNode::~AnalyserNode()
 
 void AnalyserNode::setMinDecibels(double k)
 {
+    // IndexSizeError in the specification
+    if (!(k < maxDecibels()))
+        throw std::out_of_range("AnalyserNode: minDecibels must be less than maxDecibels");
+
     _detail->_minDecibels->setFloat(static_cast<float>(k));
 }
 double AnalyserNode::minDecibels() const
@@ -119,6 +124,9 @@ double AnalyserNode::minDecibels() const
 
 void AnalyserNode::setMaxDecibels(double k)
 {
+    if (!(k > minDecibels()))
+        throw std::out_of_range("AnalyserNode: maxDecibels must be greater than minDecibels");
+
     _detail->_maxDecibels->setFloat(static_cast<float>(k));
 }
 double AnalyserNode::maxDecibels() const
@@ -128,6 +136,9 @@ double AnalyserNode::maxDecibels() const
 
 void AnalyserNode::setSmoothingTimeConstant(double k)
 {
+    if (!(k >= 0 && k <= 1))
+        throw std::out_of_range("AnalyserNode: smoothingTimeConstant must be between 0 and 1");
+
     _detail->_smoothingTimeConstant->setFloat(static_cast<float>(k));
 }
 double AnalyserNode::smoothingTimeConstant() const
@@ -135,8 +146,17 @@ double AnalyserNode::smoothingTimeConstant() const
     return _detail->m_analyser->smoothingTimeConstant();
 }
 
+static void checkFftSize(int sz)
+{
+    // IndexSizeError in the specification: a power of two from 32 to 32768
+    if (sz < RealtimeAnalyser::MinFFTSize || sz > RealtimeAnalyser::MaxFFTSize || (sz & (sz - 1)) != 0)
+        throw std::out_of_range("AnalyserNode: fftSize must be a power of two between 32 and 32768");
+}
+
 void AnalyserNode::setFftSize(ContextRenderLock &, int sz)
 {
+    checkFftSize(sz);
+
     _detail->_fftSize->setUint32(static_cast<uint32_t>(sz));
 }
 size_t AnalyserNode::fftSize() const
