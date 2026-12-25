@@ -48,7 +48,9 @@ public:
 
     bool update(ContextRenderLock&, int epoch_length, const char* node_name);
 
-    SchedulingState _playbackState = SchedulingState::UNSCHEDULED;
+    // start() and stop() are called from the caller's thread while update() runs on
+    // the render thread, so the state they share is atomic.
+    std::atomic<SchedulingState> _playbackState{SchedulingState::UNSCHEDULED};
 
     // epoch is a long count at sample rate; 136 years at 48kHz
 
@@ -59,15 +61,15 @@ public:
     uint64_t _epochLength = 0;        // number of frames in current epoch
 
     // start and stop epoch (absolute, not relative)
-    uint64_t _startWhen = std::numeric_limits<uint64_t>::max();
-    uint64_t _stopWhen = std::numeric_limits<uint64_t>::max();
+    std::atomic<uint64_t> _startWhen{std::numeric_limits<uint64_t>::max()};
+    std::atomic<uint64_t> _stopWhen{std::numeric_limits<uint64_t>::max()};
 
     int _renderOffset = 0; // where rendering starts in the current frame
     int _renderLength = 0; // number of rendered frames in the current frame 
 
     float _sampleRate = 1;
-    double _startTime = -1;  // the times given to start() and stop(), in seconds
-    double _stopTime = -1;
+    std::atomic<double> _startTime{-1};  // the times given to start() and stop(), in seconds
+    std::atomic<double> _stopTime{-1};
 
     std::function<void()> _onEnded;
 

@@ -167,8 +167,10 @@ bool AudioNodeScheduler::update(ContextRenderLock & r, int epoch_length, const c
                 // the start is in this quantum, or already in the past
                 const uint64_t quantumStart = _epoch;
                 const uint64_t quantumEnd = quantumStart + epoch_length;
-                const uint64_t begin = _startWhen > quantumStart ? _startWhen : quantumStart;
-                const uint64_t end = _stopWhen < quantumEnd ? _stopWhen : quantumEnd;
+                const uint64_t startWhen = _startWhen.load();
+                const uint64_t stopWhen = _stopWhen.load();
+                const uint64_t begin = startWhen > quantumStart ? startWhen : quantumStart;
+                const uint64_t end = stopWhen < quantumEnd ? stopWhen : quantumEnd;
 
                 if (end <= begin)
                 {
