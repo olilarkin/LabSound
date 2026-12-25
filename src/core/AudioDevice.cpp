@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Copyright (C) 2015+, The LabSound Authors. All rights reserved.
 
+#include <stdexcept>
 #include "LabSound/core/AudioDevice.h"
 #include "LabSound/core/AudioBus.h"
 #include "LabSound/core/AudioContext.h"
@@ -146,6 +147,12 @@ void AudioDestinationNode::offlineRender(AudioBus * dst, int framesToProcess)
     if (!dst || !framesToProcess || !_context || !_context->isInitialized())
         return;
 
+    // The nodes take their clock from the context's destination. Rendering through
+    // any other destination node leaves that clock standing still, so every node
+    // would process one quantum and then repeat it.
+    if (_context->destinationNode().get() != this)
+        throw std::logic_error("offlineRender: this node is not the destination of its context; call AudioContext::setDestinationNode first");
+
     bool isRenderBusAllocated = dst->length() >= offlineRenderSizeQuantum;
     ASSERT(isRenderBusAllocated);
     if (!isRenderBusAllocated)
@@ -155,7 +162,9 @@ void AudioDestinationNode::offlineRender(AudioBus * dst, int framesToProcess)
 
     while (framesToProcess > 0)
     {
-        _context->update();
+        // an offline context delivers its events here; a realtime one has a thread for it
+        if (_context->isOfflineContext())
+            _context->update();
         AudioSourceProvider* asp = nullptr;
         render(asp, 0, dst, offlineRenderSizeQuantum, _last_info);
 
@@ -175,7 +184,8 @@ void AudioDestinationNode::offlineRender(AudioBus * dst, int framesToProcess)
     }
 
     // deliver the events of the last quantum, then announce completion
-    _context->update();
+    if (_context->isOfflineContext())
+        _context->update();
     if (_context->offlineRenderCompleteCallback)
         _context->offlineRenderCompleteCallback();
 }

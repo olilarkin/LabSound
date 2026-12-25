@@ -244,9 +244,8 @@ struct ex_offline_rendering : public labsound_example
 
     virtual void play(int argc, char ** argv) override
     {
-        lab::AudioContext& ac = *_context.get();
-        ac.disconnect(ac.destinationNode());
-        ac.synchronizeConnections();
+        _context->disconnect(_context->destinationNode());
+        _context->synchronizeConnections();
         _nodes.clear();
 
         AudioStreamConfig offlineConfig;
@@ -257,9 +256,15 @@ struct ex_offline_rendering : public labsound_example
 
         const float recording_time_ms = 1000.f;
 
+        // Offline rendering needs a context of its own, whose clock is driven by
+        // the null device: the nodes take their time from the context's destination.
+        auto offlineContext = std::make_shared<lab::AudioContext>(true /*isOffline*/, true /*autoDispatchEvents*/);
+        lab::AudioContext& ac = *offlineContext.get();
+
         std::shared_ptr<lab::AudioDestinationNode> renderNode =
             std::make_shared<lab::AudioDestinationNode>(ac,
                 std::make_unique<lab::AudioDevice_Null>(inputConfig, offlineConfig));
+        ac.setDestinationNode(renderNode);
 
         std::shared_ptr<OscillatorNode> oscillator;
         std::shared_ptr<AudioBus> musicClip = MakeBusFromSampleFile("samples/stereo-music-clip.wav", argc, argv);
