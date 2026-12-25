@@ -2,6 +2,7 @@
 // Copyright (C) 2010, Google Inc. All rights reserved.
 // Copyright (C) 2015+, The LabSound Authors. All rights reserved.
 
+#include <cmath>
 #include <stdexcept>
 #include "LabSound/core/AudioNode.h"
 
@@ -118,6 +119,17 @@ const char * schedulingStateName(SchedulingState s)
 const int start_envelope = 0;
 const int end_envelope = 0;
 
+// A source starts, and stops, on the first sample frame at or after the time given.
+// (Times used to be rounded to the nearest frame, which starts a source up to half
+// a frame before its start time.) The small allowance keeps a time meant to be
+// exactly on a frame, such as 1024 / 44100 seconds, from being pushed to the next
+// one by the rounding of the multiplication.
+static uint64_t frameAtOrAfter(double when, double sampleRate)
+{
+    const double frame = std::ceil(when * sampleRate - 1e-6);
+    return frame > 0 ? static_cast<uint64_t>(frame) : 0;
+}
+
 AudioNodeScheduler::AudioNodeScheduler(float sampleRate)
     : _epoch(0)
     , _startWhen(std::numeric_limits<uint64_t>::max())
@@ -150,9 +162,9 @@ bool AudioNodeScheduler::update(ContextRenderLock & r, int epoch_length, const c
     {
         _sampleRate = contextRate;
         if (_startWhen != std::numeric_limits<uint64_t>::max() && _startTime >= 0)
-            _startWhen = static_cast<uint64_t>(_startTime * _sampleRate + 0.5);
+            _startWhen = frameAtOrAfter(_startTime, _sampleRate);
         if (_stopWhen != std::numeric_limits<uint64_t>::max() && _stopTime >= 0)
-            _stopWhen = static_cast<uint64_t>(_stopTime * _sampleRate + 0.5);
+            _stopWhen = frameAtOrAfter(_stopTime, _sampleRate);
     }
 
     switch (_playbackState)
@@ -288,7 +300,7 @@ void AudioNodeScheduler::start(double when)
     // been pulled, so an already-connected source started later drifted by ~currentTime. Round rather than
     // truncate (1024/44100*44100 = 1023.9999 would truncate to 1023, one frame early).
     _startTime = when;
-    _startWhen = static_cast<uint64_t>(when * _sampleRate + 0.5);
+    _startWhen = frameAtOrAfter(when, _sampleRate);
     _playbackState = SchedulingState::SCHEDULED;
 }
 
@@ -320,7 +332,7 @@ void AudioNodeScheduler::stop(double when)
     // let the scheduler know when to activate the STOPPING state
     // Absolute frame (see start()).
     _stopTime = when;
-    _stopWhen = static_cast<uint64_t>(when * _sampleRate + 0.5);
+    _stopWhen = frameAtOrAfter(when, _sampleRate);
 }
 
 void AudioNodeScheduler::reset()
