@@ -16,7 +16,7 @@ class ChannelSplitterNode : public AudioNode
 {
 
 public:
-    ChannelSplitterNode(AudioContext& ac, int numberOfOutputs = 1);
+    ChannelSplitterNode(AudioContext& ac, int numberOfOutputs = 6);
     virtual ~ChannelSplitterNode() = default;
 
     static const char* static_name() { return "ChannelSplitter"; }

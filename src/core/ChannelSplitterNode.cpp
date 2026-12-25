@@ -2,6 +2,7 @@
 // Copyright (C) 2010, Google Inc. All rights reserved.
 // Copyright (C) 2015+, The LabSound Authors. All rights reserved.
 
+#include <stdexcept>
 #include "LabSound/core/ChannelSplitterNode.h"
 #include "LabSound/core/AudioBus.h"
 #include "LabSound/core/AudioContext.h"
@@ -23,6 +24,17 @@ AudioNodeDescriptor * ChannelSplitterNode::desc()
 ChannelSplitterNode::ChannelSplitterNode(AudioContext & ac, int numberOfOutputs_)
 : AudioNode(ac, *desc())
 {
+    // IndexSizeError in the specification
+    if (numberOfOutputs_ < 1 || numberOfOutputs_ > 32)
+        throw std::out_of_range("ChannelSplitterNode: the number of outputs must be in [1, 32]");
+
+    // The input has as many channels as there are outputs, explicitly, and is
+    // mixed discretely: channel i of the source goes to output i whatever the
+    // source's layout is, and missing channels are silent.
+    _self->m_channelCount = numberOfOutputs_;
+    _self->m_channelCountMode = ChannelCountMode::Explicit;
+    _self->m_channelInterpretation = ChannelInterpretation::Discrete;
+
     addInput(std::unique_ptr<AudioNodeInput>(new AudioNodeInput(this)));
     ChannelSplitterNode::addOutputs(numberOfOutputs_);
     initialize();
@@ -30,6 +42,13 @@ ChannelSplitterNode::ChannelSplitterNode(AudioContext & ac, int numberOfOutputs_
 
 void ChannelSplitterNode::addOutputs(int numberOfOutputs_)
 {
+    if (numberOfOutputs_ < 0 || numberOfOutputs() + numberOfOutputs_ > 32)
+        throw std::out_of_range("ChannelSplitterNode: at most 32 outputs are supported");
+
+    // keep the input as wide as the set of outputs
+    if (numberOfOutputs() > 0)
+        _self->m_channelCount = numberOfOutputs() + numberOfOutputs_;
+
     // Create a fixed number of outputs (able to handle the maximum number of channels fed to an input).
     for (int i = 0; i < numberOfOutputs_; ++i)
     {
