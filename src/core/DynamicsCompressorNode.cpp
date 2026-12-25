@@ -52,6 +52,10 @@ DynamicsCompressorNode::DynamicsCompressorNode(AudioContext& ac)
     m_attack = param("attack");
     m_release = param("release");
 
+    // the compressor's parameters are k-rate, and that cannot be changed
+    for (auto & p : {m_threshold, m_knee, m_ratio, m_attack, m_release})
+        p->fixAutomationRate(AutomationRate::K_RATE);
+
     initialize();
 }
 

@@ -93,6 +93,11 @@ namespace lab {
         m_detune = param("detune");
         m_dopplerRate = param("dopplerRate");
 
+        // the rate parameters of a buffer source are k-rate, and that cannot be changed
+        m_playbackRate->fixAutomationRate(AutomationRate::K_RATE);
+        m_detune->fixAutomationRate(AutomationRate::K_RATE);
+        m_dopplerRate->fixAutomationRate(AutomationRate::K_RATE);
+
         m_sourceBus->setValueChanged([this]() {
             this->_internals->bus_setting_updated = true;
         });

@@ -5,6 +5,7 @@
 #ifndef AudioParam_h
 #define AudioParam_h
 
+#include <atomic>
 #include "LabSound/extended/AudioContextLock.h"
 #include "LabSound/core/AudioParamDescriptor.h"
 #include "LabSound/core/AudioParamTimeline.h"
@@ -18,6 +19,14 @@ namespace lab
 
 class AudioNodeOutput;
 
+
+// How often a parameter's computed value is taken: for every sample frame, or once
+// per render quantum (the value at its first frame, held for the whole quantum).
+enum class AutomationRate
+{
+    A_RATE,
+    K_RATE
+};
 
 class AudioParam : public AudioSummingJunction
 {
@@ -41,6 +50,15 @@ public:
     double minValue() const { return _desc->minValue; }
     double maxValue() const { return _desc->maxValue; }
     double defaultValue() const { return _desc->defaultValue; }
+
+    // The rate applies to calculateSampleAccurateValues(). Setting it throws
+    // std::invalid_argument (InvalidStateError in the specification) on a
+    // parameter whose rate is fixed, unless it is set to the rate it has.
+    AutomationRate automationRate() const { return m_automationRate; }
+    void setAutomationRate(AutomationRate rate);
+
+    // for the node that owns the parameter: give it a rate that cannot be changed
+    void fixAutomationRate(AutomationRate rate) { m_automationRate = rate; m_automationRateIsFixed = true; }
 
     // Value smoothing:
 
@@ -91,6 +109,9 @@ private:
     double m_smoothingConstant;
 
     AudioParamTimeline m_timeline;
+
+    std::atomic<AutomationRate> m_automationRate{AutomationRate::A_RATE};
+    bool m_automationRateIsFixed = false;
 
     std::unique_ptr<AudioBus> m_internalSummingBus;
     AudioParamDescriptor const*const _desc;

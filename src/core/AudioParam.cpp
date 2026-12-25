@@ -1,6 +1,7 @@
 // License: BSD 2 Clause
 // Copyright (C) 2015+, The LabSound Authors. All rights reserved.
 
+#include <stdexcept>
 #include "LabSound/core/AudioParam.h"
 #include "LabSound/core/AudioBus.h"
 #include "LabSound/core/AudioNode.h"
@@ -94,6 +95,22 @@ void AudioParam::calculateSampleAccurateValues(ContextRenderLock & r, float * va
         return;
 
     calculateFinalValues(r, values, numberOfValues, true);
+
+    // k-rate: the value at the first frame of the quantum, for all of it
+    if (m_automationRate == AutomationRate::K_RATE)
+    {
+        const float first = values[0];
+        for (int i = 1; i < numberOfValues; ++i)
+            values[i] = first;
+    }
+}
+
+void AudioParam::setAutomationRate(AutomationRate rate)
+{
+    if (m_automationRateIsFixed && rate != m_automationRate)
+        throw std::invalid_argument("The automation rate of this AudioParam cannot be changed");
+
+    m_automationRate = rate;
 }
 
 void AudioParam::calculateFinalValues(ContextRenderLock & r, float * values, int numberOfValues, bool sampleAccurate)
