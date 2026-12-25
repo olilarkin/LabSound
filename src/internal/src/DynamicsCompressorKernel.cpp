@@ -406,8 +406,11 @@ void DynamicsCompressorKernel::process(ContextRenderLock & r,
                 if (isinf(detectorAverage))
                     detectorAverage = 1;
 
-                // Exponential approach to desired gain.
-                if (envelopeRate < 1)
+                // Exponential approach to desired gain. (Which of the two this is
+                // cannot be read off envelopeRate: with an attack time of zero the
+                // attack rate is exactly 1, which used to select the release branch
+                // and left the signal uncompressed.)
+                if (!isReleasing)
                 {
                     // Attack - reduce gain to desired.
                     compressorGain += (scaledDesiredGain - compressorGain) * envelopeRate;
@@ -455,7 +458,11 @@ void DynamicsCompressorKernel::process(ContextRenderLock & r,
 
 void DynamicsCompressorKernel::reset()
 {
-    m_detectorAverage = 0;
+    // The detector holds the attenuation the input calls for, and none has been
+    // seen yet: 1, not 0. Starting at 0 asked for infinite attenuation during the
+    // first few milliseconds; with a slow attack that was only a dip, but a fast one
+    // took the gain to zero, from which the multiplicative release never recovers.
+    m_detectorAverage = 1;
     m_compressorGain = 1;
     m_meteringGain = 1;
 
