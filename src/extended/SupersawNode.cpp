@@ -52,9 +52,9 @@ public:
     {
         /// @fixme these values should be per sample, not per quantum
         /// -or- they should be settings if they don't vary per sample
-        if (cachedFrequency != frequency->value())
+        if (cachedFrequency != frequency->finalValue(r))
         {
-            cachedFrequency = frequency->value();
+            cachedFrequency = frequency->finalValue(r);
             for (auto i : saws)
             {
                 i->frequency()->setValue(cachedFrequency);
@@ -64,9 +64,9 @@ public:
 
         /// @fixme these values should be per sample, not per quantum
         /// -or- they should be settings if they don't vary per sample
-        if (cachedDetune != detune->value())
+        if (cachedDetune != detune->finalValue(r))
         {
-            cachedDetune = detune->value();
+            cachedDetune = detune->finalValue(r);
             float n = cachedDetune / ((float) saws.size() - 1.0f);
             for (size_t i = 0; i < saws.size(); ++i)
             {

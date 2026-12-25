@@ -148,7 +148,7 @@ bool GranulationNode::setGrainSource(ContextRenderLock & r, std::shared_ptr<Audi
     // Compute useful values
     /// @fixme these values should be per sample, not per quantum
     /// -or- they should be settings if they don't vary per sample
-    const float grain_duration_seconds = grainDuration->value();
+    const float grain_duration_seconds = grainDuration->finalValue(r);
     const uint64_t grain_duration_samples = static_cast<uint64_t>(grain_duration_seconds * r.context()->sampleRate());
 
     // Setup window/envelope
@@ -168,12 +168,12 @@ bool GranulationNode::setGrainSource(ContextRenderLock & r, std::shared_ptr<Audi
     UniformRandomGenerator rnd;
     auto sample_to_granulate = grainSourceBus->valueBus();
     
-    int ng = static_cast<int>(numGrains->value());
+    int ng = static_cast<int>(numGrains->finalValue(r));
     for (int i = 0; i < ng; ++i)
     {
         /// @fixme these values should be per sample, not per quantum
         /// -or- they should be settings if they don't vary per sample
-        const float random_pos_offset = rnd.random_float(grainPositionMin->value(), grainPositionMax->value());
+        const float random_pos_offset = rnd.random_float(grainPositionMin->finalValue(r), grainPositionMax->finalValue(r));
         
         printf("grain offset %f\n", random_pos_offset);
         

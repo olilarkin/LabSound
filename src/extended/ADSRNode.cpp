@@ -83,7 +83,7 @@ namespace lab
             }
             else
             {
-                float g = m_gate->value();
+                float g = m_gate->finalValue(r);
                 // threshold the gate to on or off
                 for (int i = 0; i < framesToProcess; ++i)
                     _gateArray[i] = g > 0 ? 1.f : 0.f;

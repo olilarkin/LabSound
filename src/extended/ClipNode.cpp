@@ -81,8 +81,8 @@ public:
         {
             /// @fixme these values should be per sample, not per quantum
             /// -or- they should be settings if they don't vary per sample
-            float outputGain = aVal->value();
-            float inputGain = bVal->value();
+            float outputGain = aVal->finalValue(r);
+            float inputGain = bVal->finalValue(r);
 
             for (int channelIndex = 0; channelIndex < dstChannels; ++channelIndex)
             {
@@ -100,8 +100,8 @@ public:
         {
             /// @fixme these values should be per sample, not per quantum
             /// -or- they should be settings if they don't vary per sample
-            float minf = aVal->value();
-            float maxf = bVal->value();
+            float minf = aVal->finalValue(r);
+            float maxf = bVal->finalValue(r);
 
             for (int channelIndex = 0; channelIndex < dstChannels; ++channelIndex)
             {

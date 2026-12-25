@@ -77,7 +77,7 @@ public:
         // copy attributes to run time variables
         /// @fixme these values should be per sample, not per quantum
         /// -or- they should be settings if they don't vary per sample
-        float v = m_threshold->value();
+        float v = m_threshold->finalValue(r);
         if (v <= 0)
         {
             // dB to linear (could use the function from m_pd.h)
@@ -88,7 +88,7 @@ public:
 
         /// @fixme these values should be per sample, not per quantum
         /// -or- they should be settings if they don't vary per sample
-        v = m_ratio->value();
+        v = m_ratio->finalValue(r);
         if (v >= 1)
         {
             ratio = 1.f / v;
@@ -98,7 +98,7 @@ public:
 
         /// @fixme these values should be per sample, not per quantum
         /// -or- they should be settings if they don't vary per sample
-        v = m_attack->value();
+        v = m_attack->finalValue(r);
         if (v >= 0.001f)
         {
             attack = v * 0.001;
@@ -108,7 +108,7 @@ public:
 
         /// @fixme these values should be per sample, not per quantum
         /// -or- they should be settings if they don't vary per sample
-        v = m_release->value();
+        v = m_release->finalValue(r);
         if (v >= 0.001f)
         {
             release = v * 0.001;
@@ -118,13 +118,13 @@ public:
 
         /// @fixme these values should be per sample, not per quantum
         /// -or- they should be settings if they don't vary per sample
-        v = m_makeup->value();
+        v = m_makeup->finalValue(r);
         // dB to linear (could use the function from m_pd.h)
         makeupGain = powf(10.f, (v * 0.05f));
 
         /// @fixme these values should be per sample, not per quantum
         /// -or- they should be settings if they don't vary per sample
-        v = m_knee->value();
+        v = m_knee->finalValue(r);
         if (v >= 0 && v <= 1)
         {
             // knee value (0 to 1) is scaled from 0 (hard) to 0.02 (smooth). Could be scaled to a larger number.

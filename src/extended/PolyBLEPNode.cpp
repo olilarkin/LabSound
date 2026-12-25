@@ -465,7 +465,7 @@ void PolyBLEPNode::processPolyBLEP(ContextRenderLock & r, int bufferSize, int of
 
     /// @fixme these values should be per sample, not per quantum
     /// -or- they should be settings if they don't vary per sample
-    polyblep->setFrequency(m_frequency->value());
+    polyblep->setFrequency(m_frequency->finalValue(r));
     polyblep->setWaveform(static_cast<PolyBLEPType>(m_type->valueUint32()));
 
     for (int i = offset; i < offset + nonSilentFramesToProcess; ++i)
