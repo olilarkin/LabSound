@@ -50,6 +50,12 @@ namespace lab {
         int32_t grain_start = 0;       // in source frames
         int32_t grain_end = 0;
         double position = 0;           // read position in source frames; fractional when resampling
+        double nextFrame = 0;          // the context frame (fractional for a start between two frames) that
+                                       // `position` belongs to: where the voice is on the context's clock
+        bool looping = false;          // for the quantum being rendered: wrap at the loop region
+        double loop_start = 0;         // the loop region, in source frames
+        double loop_end = 0;
+        double remaining = -1;         // source frames still to play; negative: no limit
     };
 
     struct SampledAudioNode::Internals
@@ -152,11 +158,13 @@ namespace lab {
         if (!(grainOffset >= 0))
             throw std::out_of_range("SampledAudioNode: the offset must not be negative");
 
-        if (whenIsRelative)
         {
-            // relative to the moment of the call
             auto ac = _internals->ac.lock();
-            when += ac ? ac->currentTime() : 0.0;
+            const double now = ac ? ac->currentTime() : 0.0;
+            if (whenIsRelative)
+                when += now;       // relative to the moment of the call
+            else if (when < now)
+                when = now;        // a time that has gone by means now
         }
 
         // this node may be started any number of times; each start adds a voice
@@ -236,6 +244,59 @@ namespace lab {
         enqueueVoice(when, true, grainOffset, grainDuration, loopCount);
     }
 
+    // Move a voice's read position by `delta` source frames (negative when playing
+    // backwards), looping or finishing as it leaves the buffer.
+    void SampledAudioNode::advanceVoice(Scheduled & s, double delta)
+    {
+        if (s.finished || delta == 0)
+            return;
+
+        if (s.remaining >= 0)
+        {
+            s.remaining -= std::fabs(delta);
+            if (s.remaining <= 0)
+            {
+                s.remaining = 0;
+                s.finished = true;
+                return;
+            }
+        }
+
+        s.position += delta;
+
+        const double length = s.loop_end - s.loop_start;
+        const bool forward = delta > 0;
+
+        if (s.looping && length > 0)
+        {
+            // Past the end of the loop region going forwards, or before its start
+            // going backwards: go round, keeping the fraction so that the wrap is
+            // seamless. (Arithmetic, not a loop: the step may be many buffers long
+            // when the voice has not been rendered for a while.)
+            const double excess = forward ? s.position - s.loop_end : s.loop_start - s.position;
+            const bool outside = forward ? excess >= 0 : excess > 0;
+            if (outside)
+            {
+                const double turns = std::floor(excess / length) + 1;
+                if (s.loopCount > 0)
+                {
+                    if (turns > s.loopCount)
+                    {
+                        s.finished = true;  // its last repeat ended on the way
+                        return;
+                    }
+                    s.loopCount -= static_cast<int>(turns);
+                    s.looping = s.loopCount != 0;
+                }
+                s.position += forward ? -turns * length : turns * length;
+            }
+            return;
+        }
+
+        if (s.position >= s.grain_end || s.position < s.grain_start)
+            s.finished = true;
+    }
+
     // Mix frames [begin, end) of the quantum from one voice into dstBus, reading the
     // source at `rate` source frames per output frame, with linear interpolation.
     // rate may be fractional, zero (the voice holds its position) or negative (it
@@ -245,13 +306,10 @@ namespace lab {
         const AudioBus & src = *s.sourceBus;
         const int srcChannelCount = src.numberOfChannels();
         const int dstChannelCount = dstBus->numberOfChannels();
-        const double grainStart = s.grain_start;
-        const double grainEnd = s.grain_end;
-        const double grainLength = grainEnd - grainStart;
 
         // Nothing to play. (This is also what keeps an empty grain with an
         // infinite loop count from spinning for ever.)
-        if (grainLength <= 0 || !srcChannelCount || !dstChannelCount)
+        if (s.grain_end - s.grain_start <= 0 || !srcChannelCount || !dstChannelCount)
         {
             s.finished = true;
             return;
@@ -283,6 +341,7 @@ namespace lab {
                 destinations[pairs++] = dstBus->channel(c)->mutableData();
             }
         }
+
         int i = begin;
         while (i < end && !s.finished)
         {
@@ -292,12 +351,20 @@ namespace lab {
             if (index > s.grain_end - 1) index = s.grain_end - 1;
             const float fraction = static_cast<float>(s.position - floorPosition);
 
+            // where reading forwards from here stops: the end of the loop region
+            // if the voice is going to wrap there, the end of the grain otherwise
+            const bool wraps = s.looping && s.loop_end > s.loop_start && index < s.loop_end;
+            const int64_t bound = wraps ? std::min<int64_t>(static_cast<int64_t>(std::ceil(s.loop_end)), s.grain_end) : s.grain_end;
+
             int produced = 1;
 
             if (rate == 1.0 && fraction == 0.f)
             {
                 // unity rate on a whole frame: copy a run of frames
-                produced = static_cast<int>(std::min<int64_t>(end - i, s.grain_end - index));
+                int64_t run = std::min<int64_t>(end - i, bound - index);
+                if (s.remaining >= 0)
+                    run = std::min<int64_t>(run, static_cast<int64_t>(std::ceil(s.remaining)));
+                produced = static_cast<int>(std::max<int64_t>(1, run));
                 for (int c = 0; c < pairs; ++c)
                 {
                     VectorMath::vadd(sources[c] + index, 1, destinations[c] + i, 1, destinations[c] + i, 1, produced);
@@ -305,12 +372,12 @@ namespace lab {
             }
             else
             {
-                // The frame to interpolate towards: past the end of the grain that
-                // is the start of the grain if the voice is going to loop, and
-                // otherwise the last frame again.
+                // The frame to interpolate towards: past the end that is the start
+                // of the loop region if the voice is going to wrap, and otherwise
+                // the last frame again.
                 int64_t next = index + 1;
-                if (next >= s.grain_end)
-                    next = s.loopCount != 0 ? s.grain_start : index;
+                if (next >= bound)
+                    next = wraps ? static_cast<int64_t>(s.loop_start) : index;
 
                 for (int c = 0; c < pairs; ++c)
                 {
@@ -321,23 +388,7 @@ namespace lab {
             }
 
             i += produced;
-            s.position += rate * produced;
-
-            // Leaving the grain at either end: loop, keeping the fractional
-            // position so that the wrap is seamless, or finish.
-            while (!s.finished && (s.position >= grainEnd || s.position < grainStart))
-            {
-                if (s.loopCount == 0)
-                {
-                    s.finished = true;
-                    break;
-                }
-
-                if (s.loopCount > 0)
-                    --s.loopCount;
-
-                s.position += s.position >= grainEnd ? -grainLength : grainLength;
-            }
+            advanceVoice(s, rate * produced);
         }
 
         dstBus->clearSilentFlag();
@@ -416,6 +467,7 @@ namespace lab {
         {
             if (!s.bound)
             {
+                const bool waitedForBuffer = !s.sourceBus;
                 if (!s.sourceBus)
                     s.sourceBus = srcBus;
                 if (!s.sourceBus)
@@ -443,6 +495,12 @@ namespace lab {
                 s.position = start;
                 if (s.position >= s.grain_end && s.durationSeconds < 0)
                     s.finished = s.loopCount == 0;  // started at the very end: nothing left
+
+                // The voice's place on the context's clock: its start time, which
+                // may lie between two frames, or now if it had to wait for a buffer.
+                s.nextFrame = s.when * sampleRate;
+                if (waitedForBuffer && s.nextFrame < quantumStartFrame)
+                    s.nextFrame = static_cast<double>(quantumStartFrame);
                 s.bound = true;
             }
 
@@ -469,26 +527,41 @@ namespace lab {
             if (!s.bound || s.finished)
                 continue;
 
-            // The first frame at or after the start time; a start time in the
-            // past means now.
-            const int64_t startFrame = static_cast<int64_t>(std::ceil(s.when * sampleRate - 1e-6));
-            int begin = renderBegin;
-            if (startFrame > quantumStartFrame)
-            {
-                if (startFrame >= quantumStartFrame + framesToProcess)
-                    continue;  // not yet
-                begin = std::max(renderBegin, static_cast<int>(startFrame - quantumStartFrame));
-            }
+            // The first frame the voice can be rendered at: the first one at or
+            // after the point it has reached on the context's clock, inside the
+            // part of the quantum the node is playing in.
+            const int64_t dueFrame = static_cast<int64_t>(std::ceil(s.nextFrame - 1e-6));
+            if (dueFrame >= quantumStartFrame + renderEnd)
+                continue;  // not yet
 
-            if (begin < renderEnd)
-            {
-                const double busRate = s.sourceBus->sampleRate() > 0 ? s.sourceBus->sampleRate() : sampleRate;
-                renderVoice(s, dstBus, begin, renderEnd, pitchRate * busRate / sampleRate);
+            const int begin = std::max(renderBegin, static_cast<int>(std::max<int64_t>(0, dueFrame - quantumStartFrame)));
+            if (begin >= renderEnd)
+                continue;
 
-                const int32_t cursor = static_cast<int32_t>(s.position);
-                if (cursor > _internals->greatest_cursor)
-                    _internals->greatest_cursor = cursor;
-            }
+            const double busRate = s.sourceBus->sampleRate() > 0 ? s.sourceBus->sampleRate() : sampleRate;
+            const double rate = pitchRate * busRate / sampleRate;
+
+            // the loop region for this quantum
+            s.looping = s.loopCount != 0;
+            s.loop_start = s.grain_start;
+            s.loop_end = s.grain_end;
+
+            // The clock has moved on since the voice was last rendered, or since
+            // its start time: by the fraction of a frame of a start between two
+            // frames, or by the time the node spent disconnected or stopped at the
+            // start of this quantum. A source keeps playing whether or not anyone
+            // is listening, so the voice moves on by as much.
+            const double gap = static_cast<double>(quantumStartFrame + begin) - s.nextFrame;
+            if (gap > 1e-6)
+                advanceVoice(s, gap * rate);
+
+            if (!s.finished)
+                renderVoice(s, dstBus, begin, renderEnd, rate);
+            s.nextFrame = static_cast<double>(quantumStartFrame + renderEnd);
+
+            const int32_t cursor = static_cast<int32_t>(s.position);
+            if (cursor > _internals->greatest_cursor)
+                _internals->greatest_cursor = cursor;
         }
 
         _internals->stopped_with_voices = !_internals->scheduled.empty();

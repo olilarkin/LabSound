@@ -46,6 +46,7 @@ class SampledAudioNode final : public AudioScheduledSourceNode
     // and any doppler shift from an associated panner node.
     double totalPitchRate(ContextRenderLock&);
     void renderVoice(Scheduled &, AudioBus * dstBus, int begin, int end, double rate);
+    void advanceVoice(Scheduled &, double delta);
     void enqueueVoice(double when, bool whenIsRelative, double grainOffset, double grainDuration, int loopCount);
 
     virtual void process(ContextRenderLock&, int framesToProcess) override;
