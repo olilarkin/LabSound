@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (C) 2020, The LabSound Authors. All rights reserved.
 
+#include <algorithm>
 #include "LabSound/backends/AudioDevice_RtAudio.h"
 
 #include "internal/Assertions.h"
@@ -267,92 +268,94 @@ bool AudioDevice_RtAudio::isRunning() const
 // called by RtAudio periodically to get audio data.
 // Pulls on our provider to get rendered audio stream.
 //
+// The graph renders quanta of AudioNode::ProcessingSizeInFrames frames and nothing
+// else, but the host decides how many frames a callback asks for: the size given
+// to openStream() is a request, and devices do change it. So the graph renders
+// into a bus of one quantum, and the callback is served from that, rendering
+// another quantum whenever it has been used up.
 void AudioDevice_RtAudio::render(
     AudioSourceProvider* provider,
     int numberOfFrames, void * outputBuffer, void * inputBuffer)
 {
+    const int kRenderQuantum = AudioNode::ProcessingSizeInFrames;
+    const int outChannels = static_cast<int>(_outConfig.desired_channels);
+    const int inChannels = static_cast<int>(_inConfig.desired_channels);
+
     float * fltOutputBuffer = reinterpret_cast<float *>(outputBuffer);
     float * fltInputBuffer = reinterpret_cast<float *>(inputBuffer);
 
-    if (_outConfig.desired_channels)
+    if (outChannels && !_renderBus)
     {
-        if (!_renderBus || _renderBus->length() < numberOfFrames)
-        {
-            _renderBus.reset(new AudioBus(_outConfig.desired_channels, numberOfFrames, true));
-            _renderBus->setSampleRate(authoritativeDeviceSampleRateAtRuntime);
-        }
+        _renderBus.reset(new AudioBus(outChannels, kRenderQuantum, true));
+        _renderBus->setSampleRate(authoritativeDeviceSampleRateAtRuntime);
     }
 
-    if (_inConfig.desired_channels)
+    if (inChannels && !_inputBus)
     {
-        if (!_inputBus || _inputBus->length() < numberOfFrames)
-        {
-            _inputBus.reset(new AudioBus(_inConfig.desired_channels, numberOfFrames, true));
-            _inputBus->setSampleRate(authoritativeDeviceSampleRateAtRuntime);
-        }
+        _inputBus.reset(new AudioBus(inChannels, kRenderQuantum, true));
+        _inputBus->setSampleRate(authoritativeDeviceSampleRateAtRuntime);
     }
 
-    // copy the input buffer
-    if (_inConfig.desired_channels)
+    int position = 0;  // frames of this callback that have been served
+    while (position < numberOfFrames)
     {
-        if (kInterleaved)
+        if (_remainder <= 0)
         {
-            for (uint32_t i = 0; i < _inConfig.desired_channels; ++i)
+            // The input for this quantum is what the callback holds from here on.
+            // When fewer than a quantum of frames are left (the callback size is
+            // not a multiple of the quantum) the rest is silence.
+            if (inChannels && _inputBus)
             {
-                AudioChannel * channel = _inputBus->channel(i);
-                float * src = &fltInputBuffer[i];
-                VectorMath::vclip(src, 1, &kLowThreshold, &kHighThreshold,
-                                  channel->mutableData(), _inConfig.desired_channels,
-                                  numberOfFrames);
+                const int available = std::min(kRenderQuantum, numberOfFrames - position);
+                for (int i = 0; i < inChannels; ++i)
+                {
+                    float * dst = _inputBus->channel(i)->mutableData();
+                    if (fltInputBuffer)
+                    {
+                        if (kInterleaved)
+                            VectorMath::vclip(fltInputBuffer + position * inChannels + i, inChannels, &kLowThreshold, &kHighThreshold, dst, 1, available);
+                        else
+                            VectorMath::vclip(fltInputBuffer + i * numberOfFrames + position, 1, &kLowThreshold, &kHighThreshold, dst, 1, available);
+                    }
+                    for (int f = fltInputBuffer ? available : 0; f < kRenderQuantum; ++f)
+                        dst[f] = 0.f;
+                }
             }
-        }
-        else
-        {
-            for (uint32_t i = 0; i < _inConfig.desired_channels; ++i)
-            {
-                AudioChannel * channel = _inputBus->channel(i);
-                float * src = &fltInputBuffer[i * numberOfFrames];
-                VectorMath::vclip(src, 1, &kLowThreshold, &kHighThreshold, channel->mutableData(), 1, numberOfFrames);
-            }
-        }
-    }
 
-    // Update sampling info
-    const int32_t index = 1 - (samplingInfo.current_sample_frame & 1);
-    const uint64_t t = samplingInfo.current_sample_frame & ~1;
-    samplingInfo.sampling_rate = authoritativeDeviceSampleRateAtRuntime;
-    samplingInfo.current_sample_frame = t + numberOfFrames + index;
-    samplingInfo.current_time = samplingInfo.current_sample_frame / static_cast<double>(samplingInfo.sampling_rate);
-    samplingInfo.epoch[index] = std::chrono::high_resolution_clock::now();
+            // The quantum about to be rendered starts at current_sample_frame.
+            // epoch[] is indexed by the parity of the quantum.
+            const int index = static_cast<int>((samplingInfo.current_sample_frame / kRenderQuantum) & 1);
+            samplingInfo.sampling_rate = authoritativeDeviceSampleRateAtRuntime;
+            samplingInfo.current_time = samplingInfo.current_sample_frame / static_cast<double>(samplingInfo.sampling_rate);
+            samplingInfo.epoch[index] = std::chrono::high_resolution_clock::now();
 
-    // Pull on the graph
-    auto dn = _destinationNode; // up the ref count
-    if (dn)
-        dn->render(provider, _inputBus.get(), _renderBus.get(), numberOfFrames, samplingInfo);
+            // Pull on the graph
+            auto dn = _destinationNode; // up the ref count
+            if (dn && _renderBus)
+                dn->render(provider, _inputBus.get(), _renderBus.get(), kRenderQuantum, samplingInfo);
 
-    // Then deliver the rendered audio back to rtaudio, ready for the next callback
-    if (_outConfig.desired_channels)
-    {
-        // Clamp values at 0db (i.e., [-1.0, 1.0]) and also copy result to the DAC output buffer
-        if (kInterleaved)
+            samplingInfo.current_sample_frame += kRenderQuantum;
+            _remainder = kRenderQuantum;
+        }
+
+        // Then deliver the rendered audio back to rtaudio
+        const int count = std::min(_remainder, numberOfFrames - position);
+        const int from = kRenderQuantum - _remainder;
+        if (outChannels && _renderBus && fltOutputBuffer)
         {
-            for (uint32_t i = 0; i < _outConfig.desired_channels; ++i)
+            // Clamp values at 0db (i.e., [-1.0, 1.0]) and also copy result to the DAC output buffer
+            for (int i = 0; i < outChannels; ++i)
             {
-                AudioChannel * channel = _renderBus->channel(i);
-                float * dst = &fltOutputBuffer[i];
-                VectorMath::vclip(channel->data(), 1, &kLowThreshold, &kHighThreshold, dst,
-                                  _outConfig.desired_channels, numberOfFrames);
+                const float * src = _renderBus->channel(i)->data() + from;
+                if (kInterleaved)
+                    VectorMath::vclip(src, 1, &kLowThreshold, &kHighThreshold, fltOutputBuffer + position * outChannels + i, outChannels, count);
+                else
+                    VectorMath::vclip(src, 1, &kLowThreshold, &kHighThreshold, fltOutputBuffer + i * numberOfFrames + position, 1, count);
             }
         }
-        else
-        {
-            for (uint32_t i = 0; i < _outConfig.desired_channels; ++i)
-            {
-                AudioChannel * channel = _renderBus->channel(i);
-                float * dst = &fltOutputBuffer[i * numberOfFrames];
-                VectorMath::vclip(channel->data(), 1, &kLowThreshold, &kHighThreshold, dst, 1, numberOfFrames);
-            }
-        }
+
+        _remainder -= count;
+        position += count;
     }
 }
 
