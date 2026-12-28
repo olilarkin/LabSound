@@ -8,9 +8,8 @@
 #include "LabSound/core/AudioArray.h"
 
 #include "internal/DynamicsCompressorKernel.h"
-#include "internal/ZeroPole.h"
 
-#include <vector>
+#include <memory>
 
 namespace lab
 {
@@ -42,9 +41,6 @@ public:
         ParamReleaseZone3,
         ParamReleaseZone4,
         ParamPostGain,
-        ParamFilterStageGain,
-        ParamFilterStageRatio,
-        ParamFilterAnchor,
         ParamEffectBlend,
         ParamReduction,
         ParamLast
@@ -69,25 +65,8 @@ protected:
     float m_parameters[ParamLast];
     void initializeParameters();
 
-    // Emphasis filter controls.
-    float m_lastFilterStageRatio;
-    float m_lastAnchor;
-    float m_lastFilterStageGain;
-
-    typedef struct
-    {
-        ZeroPole filters[4];
-    } ZeroPoleFilterPack4;
-
-    // Per-channel emphasis filters.
-    std::vector<std::unique_ptr<ZeroPoleFilterPack4>> m_preFilterPacks;
-    std::vector<std::unique_ptr<ZeroPoleFilterPack4>> m_postFilterPacks;
-
     std::unique_ptr<const float * []> m_sourceChannels;
     std::unique_ptr<float * []> m_destinationChannels;
-
-    void setEmphasisStageParameters(unsigned stageIndex, float gain, float normalizedFrequency /* 0 -> 1 */);
-    void setEmphasisParameters(float gain, float anchorFreq, float filterStageRatio);
 
     // The core compressor.
     DynamicsCompressorKernel m_compressor;
