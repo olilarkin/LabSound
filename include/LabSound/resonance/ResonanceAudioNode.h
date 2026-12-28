@@ -5,9 +5,10 @@
 #define lab_resonance_audio_node_h
 
 #include "LabSound/core/AudioNode.h"
-#include "LabSound/core/FloatPoint3D.h"
+#include "LabSound/resonance/ResonanceScene.h"
 
 #include <memory>
+#include <vector>
 
 namespace lab
 {
@@ -37,64 +38,11 @@ class AudioContext;
 class ResonanceAudioNode : public AudioNode
 {
 public:
-    // Ambisonic order of the binaural rendering: first, second, third.
-    enum class Quality { Low, Medium, High };
-
-    // Filters of the binaural rendering. Ambient and Reverberant have a room of
-    // their own, on top of the one of setRoom(), and take several times the CPU.
-    enum class Profile
-    {
-        Sadie,        // HRTFs of the SADIE database, Resonance Audio's own
-        Direct,       // HRTFs of the Open Binaural Renderer
-        Ambient,      // its responses of a room with moderate reflections
-        Reverberant,  // and of a more reverberant one
-    };
-
-    enum class Rolloff { Logarithmic, Linear, None };
-
-    enum class Material
-    {
-        Transparent,
-        AcousticCeilingTiles,
-        BrickBare,
-        BrickPainted,
-        ConcreteBlockCoarse,
-        ConcreteBlockPainted,
-        CurtainHeavy,
-        FiberGlassInsulation,
-        GlassThin,
-        GlassThick,
-        Grass,
-        LinoleumOnConcrete,
-        Marble,
-        Metal,
-        ParquetOnConcrete,
-        PlasterRough,
-        PlasterSmooth,
-        PlywoodPanel,
-        PolishedConcreteOrTile,
-        Sheetrock,
-        WaterOrIceSurface,
-        WoodCeiling,
-        WoodPanel,
-        Uniform,
-    };
-
-    struct Room
-    {
-        FloatPoint3D position {0, 0, 0};    // of its centre
-        FloatPoint3D dimensions {0, 0, 0};  // width, height, depth; 0 in any for no room
-        Material left = Material::Transparent;
-        Material right = Material::Transparent;
-        Material down = Material::Transparent;
-        Material up = Material::Transparent;
-        Material front = Material::Transparent;
-        Material back = Material::Transparent;
-        float reflectionGain = 1.f;
-        float reverbGain = 1.f;
-        float reverbTime = 1.f;        // scales the decay time of the materials
-        float reverbBrightness = 0.f;  // above 0, high frequencies decay more slowly
-    };
+    using Quality = ResonanceScene::Quality;
+    using Profile = ResonanceScene::Profile;
+    using Rolloff = ResonanceScene::Rolloff;
+    using Material = ResonanceScene::Material;
+    using Room = ResonanceScene::Room;
 
     // All sources are allocated here, up to maxSources of them. The context must
     // have its destination, for the sample rate.
@@ -144,8 +92,8 @@ public:
     virtual double latencyTime(ContextRenderLock &) const override { return 0; }
 
 private:
-    struct Engine;
-    std::unique_ptr<Engine> m_engine;
+    ResonanceScene m_scene;
+    std::vector<const float *> m_samples;  // of each input, null if not connected
 };
 
 }  // namespace lab

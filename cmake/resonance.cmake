@@ -33,7 +33,7 @@ function(labsound_add_resonance)
         # Only the sources: SOURCE_SUBDIR has no CMakeLists.txt
         FetchContent_Declare(labsound_resonance_audio
             GIT_REPOSITORY https://github.com/olilarkin/resonance-audio.git
-            GIT_TAG        b56849389e420522d3e2374329ea49edd15b0f2f
+            GIT_TAG        274ec1085bc0d4f66ab6f68edf546992ad156c83
             SOURCE_SUBDIR  sources-only)
         FetchContent_MakeAvailable(labsound_resonance_audio)
         set(ra "${labsound_resonance_audio_SOURCE_DIR}")
@@ -67,7 +67,9 @@ function(labsound_add_resonance)
     endif()
     add_library(LabSoundResonance STATIC
         "${root}/include/LabSound/resonance/ResonanceAudioNode.h"
+        "${root}/include/LabSound/resonance/ResonanceScene.h"
         "${root}/src/resonance/ResonanceAudioNode.cpp"
+        "${root}/src/resonance/ResonanceScene.cpp"
         ${ra_src}
         "${pffft}/pffft.c" "${pffft}/pffft.h" "${pffft}/fftpack.c" "${pffft}/fftpack.h")
     set_target_properties(LabSoundResonance PROPERTIES
