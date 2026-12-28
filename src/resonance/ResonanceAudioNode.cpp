@@ -119,7 +119,8 @@ struct ResonanceAudioNode::Engine
 
     std::unique_ptr<vraudio::ResonanceAudioApi> api;
     std::vector<vraudio::ResonanceAudioApi::SourceId> ids;
-    std::atomic<double> tail {0};
+    double filterLength = 0;  // seconds
+    std::atomic<double> tail {0};  // of the room
 
     // Guards what follows. The render thread only tries to lock it.
     std::mutex mutex;
@@ -200,7 +201,19 @@ AudioNodeDescriptor * ResonanceAudioNode::desc()
     return &d;
 }
 
-ResonanceAudioNode::ResonanceAudioNode(AudioContext & ac, int maxSources, Quality quality)
+static vraudio::BinauralProfile binauralProfile(ResonanceAudioNode::Profile profile)
+{
+    switch (profile)
+    {
+        case ResonanceAudioNode::Profile::Sadie: return vraudio::kSadie;
+        case ResonanceAudioNode::Profile::Direct: return vraudio::kObrDirect;
+        case ResonanceAudioNode::Profile::Ambient: return vraudio::kObrAmbient;
+        case ResonanceAudioNode::Profile::Reverberant: return vraudio::kObrReverberant;
+    }
+    throw std::invalid_argument("ResonanceAudioNode: no such profile");
+}
+
+ResonanceAudioNode::ResonanceAudioNode(AudioContext & ac, int maxSources, Quality quality, Profile profile)
     : AudioNode(ac, *desc())
     , m_engine(new Engine)
 {
@@ -210,7 +223,10 @@ ResonanceAudioNode::ResonanceAudioNode(AudioContext & ac, int maxSources, Qualit
         throw std::invalid_argument("ResonanceAudioNode: the context has no sample rate; set its destination first");
 
     Engine & e = *m_engine;
-    e.api.reset(vraudio::CreateResonanceAudioApi(2, ProcessingSizeInFrames, static_cast<int>(std::lround(ac.sampleRate()))));
+    const auto filters = binauralProfile(profile);
+    e.api.reset(vraudio::CreateResonanceAudioApiWithProfile(2, ProcessingSizeInFrames,
+        static_cast<int>(std::lround(ac.sampleRate())), filters));
+    e.filterLength = vraudio::GetBinauralProfileLengthSeconds(filters);
     if (!e.api)
         throw std::runtime_error("ResonanceAudioNode: cannot create the renderer");
 
@@ -436,7 +452,7 @@ void ResonanceAudioNode::setSourceRoomGain(int source, float gain)
 
 double ResonanceAudioNode::tailTime(ContextRenderLock &) const
 {
-    return m_engine->tail;
+    return m_engine->tail + m_engine->filterLength;
 }
 
 void ResonanceAudioNode::process(ContextRenderLock & r, int bufferSize)

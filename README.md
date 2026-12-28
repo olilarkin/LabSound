@@ -45,7 +45,7 @@ In the past, LabSound has been demonstrated to work on iOS, Android, and Linux v
 
 # Building
 
-Users of LabSound are expected to compile LabSound from source. Most dependencies are vendored as code in the repository under `third_party/` (including libsamplerate, kissfft, and ooura). The remaining dependencies — libnyquist and miniaudio — are downloaded automatically by CMake via `FetchContent` during the configure step, so a plain `git clone` is all that is needed; there are no git submodules and `--recursive` is not required.
+Users of LabSound are expected to compile LabSound from source. Most dependencies are vendored as code in the repository under `third_party/` (including libsamplerate, kissfft, and ooura). The remaining dependencies — libnyquist and miniaudio, and Resonance Audio and Eigen with `LABSOUND_RESONANCE_AUDIO=ON` — are downloaded automatically by CMake via `FetchContent` during the configure step, so a plain `git clone` is all that is needed; there are no git submodules and `--recursive` is not required.
 
 Because libnyquist and miniaudio are fetched at configure time, network access is needed the first time you configure a fresh build directory. To build against a local checkout instead of fetching, pass `-DLIBNYQUIST_SOURCE_DIR=/path/to/libnyquist` and/or `-DMINIAUDIO_SOURCE_DIR=/path/to/miniaudio`.
 

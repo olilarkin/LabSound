@@ -44,6 +44,10 @@ static bool throws(const std::function<void()> & f)
     return false;
 }
 
+using Profile = ResonanceAudioNode::Profile;
+static const Profile s_profiles[] = {Profile::Sadie, Profile::Direct, Profile::Ambient, Profile::Reverberant};
+static const char * s_profileNames[] = {"Sadie", "Direct", "Ambient", "Reverberant"};
+
 constexpr int Quantum = AudioNode::ProcessingSizeInFrames;
 
 struct CountingNode : ResonanceAudioNode
@@ -71,7 +75,7 @@ struct Scene
     std::shared_ptr<CountingNode> node;
     AudioBus bus {2, Quantum};
 
-    explicit Scene(float rate = 48000, int maxSources = 4)
+    explicit Scene(float rate = 48000, int maxSources = 4, Profile profile = Profile::Ambient)
     {
         AudioStreamConfig out {};
         out.desired_channels = 2;
@@ -79,7 +83,7 @@ struct Scene
         destination = std::make_shared<AudioDestinationNode>(ac, std::make_shared<AudioDevice_Null>(AudioStreamConfig {}, out));
         ac.setDestinationNode(destination);
         bus.setSampleRate(rate);
-        node = std::make_shared<CountingNode>(ac, maxSources);
+        node = std::make_shared<CountingNode>(ac, maxSources, ResonanceAudioNode::Quality::High, profile);
         ac.connect(destination, node);
     }
 
@@ -125,9 +129,9 @@ static ResonanceAudioNode::Room woodenRoom()
     return room;
 }
 
-static void testDirections(float rate)
+static void testDirections(float rate, Profile profile)
 {
-    Scene s(rate);
+    Scene s(rate, 4, profile);
     auto & n = *s.node;
     const int source = n.createSource();
     s.ac.connect(s.node, s.noise(), source, 0);
@@ -138,7 +142,7 @@ static void testDirections(float rate)
     const Level right = s.render(300);
     n.setSourcePosition(source, {0, 0, -2});
     const Level front = s.render(300);
-    std::printf("%g Hz: left %.1f dB, right %.1f dB, front %.1f dB\n", rate, left.balance(), right.balance(), front.balance());
+    std::printf("%s, %g Hz: left %.1f dB, right %.1f dB, front %.1f dB\n", s_profileNames[int(profile)], rate, left.balance(), right.balance(), front.balance());
     CHECK(left.balance() > 6);
     CHECK(right.balance() < -6);
     CHECK(std::abs(front.balance()) < 1);
@@ -161,6 +165,83 @@ static void testDirections(float rate)
     n.setListenerOrientation({0, 0, -1}, {0, 1, 0});
     n.setListenerPosition({4, 0, 0});
     CHECK(s.render(300).balance() > 6);
+}
+
+// The left ear's response to a source 0.2 m in front
+static std::vector<float> impulseResponse(Profile profile, float rate, float nearFieldGain)
+{
+    Scene s(rate, 1, profile);
+    const int source = s.node->createSource();
+    s.node->setSourceDistanceModel(source, ResonanceAudioNode::Rolloff::None, 1, 100);
+    s.node->setSourcePosition(source, {0, 0, -0.2f});
+    s.node->setSourceNearFieldGain(source, nearFieldGain);
+    auto impulse = std::make_shared<FunctionNode>(s.ac, 1);
+    impulse->setFunction([sample = 0](ContextRenderLock &, FunctionNode *, int, float * out, int frames) mutable {
+        for (int i = 0; i < frames; ++i)
+            out[i] = sample++ == 100 * Quantum ? 1.f : 0.f;
+    });
+    impulse->start(0);
+    s.ac.connect(s.node, impulse, source, 0);
+    std::vector<float> out;
+    for (int q = 0; q < 250; ++q)
+    {
+        s.destination->offlineRender(&s.bus, Quantum);
+        if (q >= 100)
+            out.insert(out.end(), s.bus.channel(0)->data(), s.bus.channel(0)->data() + Quantum);
+    }
+    return out;
+}
+
+static double magnitude(const std::vector<float> & h, double frequency, double rate)
+{
+    double re = 0, im = 0;
+    for (size_t i = 0; i < h.size(); ++i)
+    {
+        re += h[i] * std::cos(2 * 3.14159265358979 * frequency * i / rate);
+        im += h[i] * std::sin(2 * 3.14159265358979 * frequency * i / rate);
+    }
+    return 10 * std::log10(re * re + im * im + 1e-20);
+}
+
+static void testFilters(Profile profile)
+{
+    // The level does not depend on the sample rate.
+    const auto h = impulseResponse(profile, 48000, 0);
+    for (float rate : {44100.f, 96000.f})
+    {
+        const auto other = impulseResponse(profile, rate, 0);
+        for (double f : {500., 1000., 3000.})
+            CHECK(std::abs(magnitude(other, f, rate) - magnitude(h, f, 48000)) < 1);
+    }
+
+    // The near field effect is in time with the filters: no deep notches. Only of
+    // the direct sound, as the rooms of the filters have notches of their own.
+    auto direct = h, nearField = impulseResponse(profile, 48000, 1);
+    direct.resize(256);
+    nearField.resize(256);
+    double lowest = 0;
+    for (double f = 150; f < 1500; f += 25)
+        lowest = std::min(lowest, magnitude(nearField, f, 48000) - magnitude(direct, f, 48000));
+    std::printf("%s: near field effect at least %.1f dB\n", s_profileNames[int(profile)], lowest);
+    CHECK(lowest > -6);
+}
+
+static void testFilterTail(Profile profile)
+{
+    // After the source is disconnected the filters ring out, and then stop.
+    Scene s(48000, 1, profile);
+    const int source = s.node->createSource();
+    s.node->setSourcePosition(source, {0, 0, -1});
+    auto noise = s.noise();
+    s.ac.connect(s.node, noise, source, 0);
+    s.render(100);
+    s.ac.disconnect(s.node, noise, source, 0);
+    const double ringing = s.render(8, 8).total();
+    const double after = s.render(10, 60).total();
+    std::printf("%s: %.1f dB after 20 ms, %.1f dB after 200 ms\n", s_profileNames[int(profile)], ringing, after);
+    const bool room = profile == Profile::Ambient || profile == Profile::Reverberant;
+    CHECK(room ? ringing > -80 : ringing < -150);
+    CHECK(after < -150);
 }
 
 static void testSourceSettings()
@@ -223,7 +304,7 @@ static void testRoom()
     s.ac.connect(s.node, noise, source, 0);
     s.render(300);
     s.ac.disconnect(s.node, noise, source, 0);
-    CHECK(s.render(20, 20).total() < -150);
+    CHECK(s.render(20, 80).total() < -150);  // once the filters have rung out
 }
 
 static void testInputs()
@@ -241,6 +322,7 @@ static void testInputs()
     CHECK(throws<std::invalid_argument>([&] { n.setSourcePosition(a, {NAN, 0, 0}); }));
     CHECK(throws<std::invalid_argument>([&] { n.setSourceDistanceModel(a, ResonanceAudioNode::Rolloff::Linear, 2, 1); }));
     CHECK(throws<std::out_of_range>([&] { ResonanceAudioNode(s.ac, 0); }));
+    CHECK(throws<std::invalid_argument>([&] { ResonanceAudioNode(s.ac, 1, ResonanceAudioNode::Quality::High, static_cast<Profile>(4)); }));
     CHECK(n.createSource() == b);
 
     // Two sources at once, one on each side
@@ -258,10 +340,10 @@ static void testInputs()
     CHECK(empty.render(50).total() < -150);
 }
 
-static void testRealtime()
+static void testRealtime(Profile profile)
 {
     // Setters on another thread, and no allocation in process().
-    Scene s(48000, 16);
+    Scene s(48000, 16, profile);
     auto & n = *s.node;
     for (int i = 0; i < 16; ++i)
         s.ac.connect(s.node, s.noise(), n.createSource(), 0);
@@ -301,7 +383,7 @@ static void testRealtime()
     }
     done = true;
     ui.join();
-    std::printf("16 moving sources: peak %.2f, %d allocations in process()\n", peak, s_allocations.load());
+    std::printf("%s, 16 moving sources: peak %.2f, %d allocations in process()\n", s_profileNames[int(profile)], peak, s_allocations.load());
     CHECK(finite);
     CHECK(peak > 0.05 && peak < 16);
     CHECK(s_allocations == 0);
@@ -310,12 +392,17 @@ static void testRealtime()
 int main()
 {
     log_set_level(LOGLEVEL_WARN);
-    testDirections(48000);
-    testDirections(44100);
+    for (Profile profile : s_profiles)
+    {
+        testDirections(48000, profile);
+        testDirections(44100, profile);
+        testFilters(profile);
+        testFilterTail(profile);
+        testRealtime(profile);
+    }
     testSourceSettings();
     testRoom();
     testInputs();
-    testRealtime();
     std::printf(s_failures ? "%d checks failed\n" : "All checks passed\n", s_failures);
     return s_failures ? 1 : 0;
 }

@@ -40,6 +40,16 @@ public:
     // Ambisonic order of the binaural rendering: first, second, third.
     enum class Quality { Low, Medium, High };
 
+    // Filters of the binaural rendering. Ambient and Reverberant have a room of
+    // their own, on top of the one of setRoom(), and take several times the CPU.
+    enum class Profile
+    {
+        Sadie,        // HRTFs of the SADIE database, Resonance Audio's own
+        Direct,       // HRTFs of the Open Binaural Renderer
+        Ambient,      // its responses of a room with moderate reflections
+        Reverberant,  // and of a more reverberant one
+    };
+
     enum class Rolloff { Logarithmic, Linear, None };
 
     enum class Material
@@ -88,7 +98,8 @@ public:
 
     // All sources are allocated here, up to maxSources of them. The context must
     // have its destination, for the sample rate.
-    explicit ResonanceAudioNode(AudioContext & ac, int maxSources = 32, Quality quality = Quality::High);
+    explicit ResonanceAudioNode(AudioContext & ac, int maxSources = 32, Quality quality = Quality::High,
+                                Profile profile = Profile::Ambient);
     virtual ~ResonanceAudioNode();
 
     static const char * static_name() { return "ResonanceAudio"; }
